@@ -32,8 +32,14 @@ Console menu > Compute > Instances > **Create instance**.
 | Image | Canonical Ubuntu 24.04 |
 | Shape | Ampere > **VM.Standard.A1.Flex**, **2 OCPUs, 6 GB memory** |
 | Network | Create a new virtual cloud network, public subnet, **assign a public IPv4 address** |
-| SSH keys | "Paste public keys", and paste the contents of `~/.ssh/id_ed25519.pub` from your Mac |
+| SSH keys | "Paste public keys", and paste the contents of `~/.ssh/frontdesk_oracle.pub` from your Mac (see below) |
 | Boot volume | leave the default |
+
+Make a key just for this server first, on your Mac:
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/frontdesk_oracle -C frontdesk-oracle
+```
 
 Why 6 GB and not the full 12: the stack uses about 1.5 to 2 GB. On a 12 GB server that is
 under 20% memory use, which is one of the three conditions for an idle server being
@@ -70,13 +76,13 @@ Your address is then `desk-yourname.duckdns.org`.
 On your Mac, in the project folder:
 
 ```bash
-make ship HOST=ubuntu@<server ip>
+make ship HOST=ubuntu@<server ip> KEY=~/.ssh/frontdesk_oracle
 ```
 
 Then log in and run the setup:
 
 ```bash
-ssh ubuntu@<server ip>
+ssh -i ~/.ssh/frontdesk_oracle ubuntu@<server ip>
 cd frontdesk-ledger && ./scripts/server_setup.sh desk-yourname.duckdns.org
 ```
 
@@ -89,7 +95,7 @@ random passwords, starts everything, sets up the database, and checks that
 The editor is not public. Open a tunnel from your Mac and use it locally:
 
 ```bash
-ssh -L 5678:127.0.0.1:5678 ubuntu@<server ip>
+ssh -i ~/.ssh/frontdesk_oracle -L 5678:127.0.0.1:5678 ubuntu@<server ip>
 ```
 
 Then open http://localhost:5678 on your Mac.
@@ -97,8 +103,8 @@ Then open http://localhost:5678 on your Mac.
 ## Updating later
 
 ```bash
-make ship HOST=ubuntu@<server ip>
-ssh ubuntu@<server ip> 'cd frontdesk-ledger && ./scripts/server_setup.sh desk-yourname.duckdns.org'
+make ship HOST=ubuntu@<server ip> KEY=~/.ssh/frontdesk_oracle
+ssh -i ~/.ssh/frontdesk_oracle ubuntu@<server ip> 'cd frontdesk-ledger && ./scripts/server_setup.sh desk-yourname.duckdns.org'
 ```
 
 ## Status of this guide

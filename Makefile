@@ -32,6 +32,6 @@ agent-dry:     ## show what would be sent to Retell, send nothing
 agent-deploy:  ## create or update the Retell agent (needs RETELL_API_KEY and WEBHOOK_BASE_URL)
 	set -a; . ./.env; set +a; $(PY) python scripts/deploy_agent.py
 
-ship:          ## copy the project to the server: make ship HOST=ubuntu@1.2.3.4
+ship:          ## copy the project to the server: make ship HOST=ubuntu@1.2.3.4 [KEY=~/.ssh/frontdesk_oracle]
 	@test -n "$(HOST)" || (echo "usage: make ship HOST=ubuntu@<server ip>"; exit 1)
-	rsync -az --delete --exclude .git --exclude .env --exclude '.env.*' --exclude __pycache__ --exclude .pytest_cache --exclude agent/.deployed.json ./ $(HOST):frontdesk-ledger/
+	rsync -az --delete -e "ssh $(if $(KEY),-i $(KEY),)" --exclude .git --exclude .env --exclude '.env.*' --exclude __pycache__ --exclude .pytest_cache --exclude agent/.deployed.json ./ $(HOST):frontdesk-ledger/
