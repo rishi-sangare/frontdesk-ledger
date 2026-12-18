@@ -1,7 +1,7 @@
 PY = uv run -q --python 3.12 --with pytest --with 'psycopg[binary,pool]' --with pyyaml --with fastapi --with httpx
 TEST_DB = postgresql://postgres:test@127.0.0.1:55432/fdl_test
 
-.PHONY: up down logs migrate tenant test test-db agent-dry agent-deploy
+.PHONY: up down logs migrate tenant test test-db agent-dry agent-deploy ship
 
 up:            ## start everything
 	docker compose up -d --build
@@ -31,3 +31,7 @@ agent-dry:     ## show what would be sent to Retell, send nothing
 
 agent-deploy:  ## create or update the Retell agent (needs RETELL_API_KEY and WEBHOOK_BASE_URL)
 	set -a; . ./.env; set +a; $(PY) python scripts/deploy_agent.py
+
+ship:          ## copy the project to the server: make ship HOST=ubuntu@1.2.3.4
+	@test -n "$(HOST)" || (echo "usage: make ship HOST=ubuntu@<server ip>"; exit 1)
+	rsync -az --delete --exclude .git --exclude .env --exclude '.env.*' --exclude __pycache__ --exclude .pytest_cache --exclude agent/.deployed.json ./ $(HOST):frontdesk-ledger/
