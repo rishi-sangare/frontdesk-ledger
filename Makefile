@@ -24,6 +24,9 @@ workflows:     ## load n8n/workflows into n8n, create its credentials, switch th
 sim:           ## play a scripted call, signed like Retell: make sim [FAULT=lost_booking] [BASE=https://...]
 	@uv run -q --python 3.12 python scripts/sim_call.py $(BASE) --fault=$(FAULT)
 
+gate:          ## play every scripted call and fault, fail if any verdict is not the expected one
+	@cd scripts && uv run -q --python 3.12 python gate.py $(BASE)
+
 backfill:      ## fetch a finished call from Retell and replay its events: make backfill CALL=call_...
 	@cd scripts && uv run -q --python 3.12 python backfill_call.py $(CALL) $(BASE)
 

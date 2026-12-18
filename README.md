@@ -31,7 +31,8 @@ clients and no production traffic here.
 | Five faults a visitor can arm on their own call | Done, tested end to end |
 | Public page: call button, fault chooser, live ledger | Done |
 | Mirror to Google Calendar and Sheet, owner alerts | Not built yet |
-| Release gate, follow-up and reminder workflows, second company | Not built yet |
+| Release gate (`make gate`): every scripted call and fault must end as expected | Done |
+| Follow-up and reminder workflows, second company | Not built yet |
 
 So far there has been one real voice call (129 seconds, booked one visit, cost 17.8 cents,
 median time to answer 958 ms as measured by Retell). Everything else on the ledger is
@@ -76,6 +77,9 @@ so it applies to that call only.
 | `slow_tool` | Booking takes four seconds | kept |
 
 `make sim FAULT=lost_booking` plays any of these without a voice call and prints the verdict.
+
+`make gate` plays a clean call and all five faults, plus four requests that must be refused,
+and fails if any verdict or repair is not the expected one. Run it before `make agent-deploy`.
 
 ## The rule the whole thing is built around
 
