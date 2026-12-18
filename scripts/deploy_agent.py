@@ -49,7 +49,8 @@ def build_tools(webhook_base: str) -> list:
         tool = dict(spec["defaults"])
         tool.update({k: v for k, v in t.items() if k not in ("parameters", "required")})
         tool["type"] = "custom"
-        tool["url"] = f"{webhook_base.rstrip('/')}/webhook/retell/tool/{t['name']}"
+        # One address for every tool. The workflow reads the tool name from the signed body.
+        tool["url"] = f"{webhook_base.rstrip('/')}/webhook/retell/tool"
         tool["description"] = " ".join(t["description"].split())
         tool["parameters"] = {"type": "object", "properties": t["parameters"], "required": t.get("required", [])}
         tools.append(tool)
@@ -101,6 +102,22 @@ def call(method: str, path: str, body=None) -> dict:
         raise SystemExit(f"Retell said {e.code} for {method} {path}: {e.read().decode()[:600]}")
 
 
+def remember_in_env(values: dict) -> None:
+    """The service that starts browser calls reads the agent id from .env."""
+    env = ROOT / ".env"
+    if not env.exists():
+        return
+    lines = env.read_text().splitlines()
+    for key, value in values.items():
+        for i, line in enumerate(lines):
+            if line.startswith(key + "="):
+                lines[i] = f"{key}={value}"
+                break
+        else:
+            lines.append(f"{key}={value}")
+    env.write_text("\n".join(lines) + "\n")
+
+
 def deploy(payload: dict, publish: bool) -> dict:
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     if "llm_id" not in state:
@@ -114,6 +131,7 @@ def deploy(payload: dict, publish: bool) -> dict:
         print("updated agent", state["agent_id"])
     state["build_hash"] = payload["build_hash"]
     STATE.write_text(json.dumps(state, indent=2) + "\n")
+    remember_in_env({"RETELL_AGENT_ID": state["agent_id"], "BUILD_HASH": state["build_hash"]})
     if publish:
         call("POST", f"/publish-agent-version/{state['agent_id']}")
         print("published", payload["build_hash"])

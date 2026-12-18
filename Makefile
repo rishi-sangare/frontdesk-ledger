@@ -1,7 +1,7 @@
 PY = uv run -q --python 3.12 --with pytest --with 'psycopg[binary,pool]' --with pyyaml --with fastapi --with httpx
 TEST_DB = postgresql://postgres:test@127.0.0.1:55432/fdl_test
 
-.PHONY: up down logs migrate tenant test test-db agent-dry agent-deploy ship tunnel
+.PHONY: up down logs migrate tenant workflows sim test test-db test-live agent-dry agent-deploy ship tunnel
 
 up:            ## start everything
 	docker compose up -d --build
@@ -18,19 +18,29 @@ migrate:       ## create or update the database and set the two service password
 tenant:        ## load every tenant file
 	@for f in tenants/*.yaml; do docker compose run --rm tools scripts/load_tenant.py $$f; done
 
+workflows:     ## load n8n/workflows into n8n, create its credentials, switch the workflows on
+	@./scripts/n8n_setup.sh
+
+sim:           ## play a scripted call against the tools, signed like Retell: make sim [BASE=https://...]
+	@uv run -q --python 3.12 python scripts/sim_call.py $(BASE)
+
 test-db:       ## a throwaway Postgres for the tests
 	@docker rm -f fdl-test-pg >/dev/null 2>&1 || true
 	docker run -d --name fdl-test-pg -e POSTGRES_PASSWORD=test -e POSTGRES_DB=fdl_test -p 127.0.0.1:55432:5432 postgres:17-alpine
 	@until docker exec fdl-test-pg pg_isready -U postgres >/dev/null 2>&1; do sleep 1; done; sleep 1
 
 test:          ## run the tests (needs `make test-db` once)
-	TEST_DATABASE_URL=$(TEST_DB) $(PY) pytest -q tests
+	TEST_DATABASE_URL=$(TEST_DB) $(PY) pytest -q tests --ignore=tests/live
+
+test-live:     ## the real workflows over HTTP (needs `make up` and `make workflows`)
+	$(PY) pytest -q tests/live
 
 agent-dry:     ## show what would be sent to Retell, send nothing
 	@$(PY) python scripts/deploy_agent.py --dry-run
 
 agent-deploy:  ## create or update the Retell agent (needs RETELL_API_KEY and WEBHOOK_BASE_URL)
 	set -a; . ./.env; set +a; $(PY) python scripts/deploy_agent.py
+	@docker compose up -d ledger >/dev/null 2>&1 || true   # picks up the agent id
 
 ship:          ## copy the project to the server: make ship HOST=ubuntu@1.2.3.4 [KEY=~/.ssh/frontdesk_oracle]
 	@test -n "$(HOST)" || (echo "usage: make ship HOST=ubuntu@<server ip>"; exit 1)

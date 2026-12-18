@@ -21,8 +21,12 @@ clients and no production traffic here.
 | Two database roles so the checker cannot change what it checks | Done, tested |
 | Agent prompt, tools and post-call fields as files in `agent/` | Written, dry run only |
 | Docker Compose: Caddy, Postgres, n8n, checker service | Runs locally |
-| n8n workflows (signed webhooks, tools, mirror to Google Calendar) | Not built yet |
-| A phone number you can call | Not yet |
+| n8n: signature check (W0) and the tools workflow (W2) | Done, tested over HTTP |
+| Call simulator that signs requests the way Retell does | Done |
+| Browser call button, with per-visitor and per-day limits | Built. Not tried with a real voice call yet |
+| Free public address from your own computer (`make tunnel`) | Done, tested from outside |
+| A real voice call | Not yet. Needs a Retell key |
+| n8n: call events, mirror to Google Calendar | Not built yet |
 | Checker (said vs did), repair workflow, public page | Not built yet |
 | Fault injection, release gate, experiment | Not built yet |
 
@@ -46,7 +50,7 @@ and leaves a message for a person to call back.
 
 ## What the tests show
 
-`make test` runs 42 tests against a real Postgres. Some of them:
+`make test` runs 62 tests against a real Postgres. Some of them:
 
 - Twenty callers ask for the same window at the same moment. There are two crews. Exactly two
   get it, and the other eighteen are each offered two other times in the same answer.
@@ -65,6 +69,41 @@ and leaves a message for a person to call back.
 Removing the constraint makes the twenty-caller test book all twenty. That was checked by
 hand.
 
+`make test-live` runs 14 more against the real n8n workflows over HTTP:
+
+- A request with no signature, a malformed one, one signed with another key, one signed with
+  an empty key, and one more than five minutes old in either direction are each refused with
+  a 401, leave a row in `security_events`, and never reach a tool.
+- A body changed after it was signed is refused.
+- The tenant comes from the signed call, so an argument cannot pick another company.
+- The transcript Retell sends along with each tool call is not stored.
+- The same signed booking request sent twice books once.
+
+`make sim` plays a whole call (area check, open times, book, the same booking again, look
+up, cancel) and prints what the agent would say at each step. Locally each step takes about
+50 ms. Through the free tunnel, from India, about 170 ms.
+
+## How a tool call travels
+
+```
+voice agent ──POST /webhook/retell/tool──▶ Caddy ──▶ n8n W2
+                                                      │  W0: HMAC-SHA256 of the raw body + timestamp,
+                                                      │      key held in an n8n credential
+                                                      ▼
+                                           one query: ops.tool_dispatch(call, tool, args)
+                                                      │  call row, argument check, the tool,
+                                                      │  log row: one transaction
+                                                      ▼
+                                           { ok, code, say, facts }
+```
+
+The path is three steps on purpose. A caller is waiting while it runs. If the database
+function fails, the agent gets a sentence offering a call-back and a person gets a task. It
+never gets an error page.
+
+The demo is called from a browser, not a phone. Buying a phone number needs a payment card.
+The browser call uses the same agent, the same tools and the same checks.
+
 ## Run it
 
 Needs Docker and [uv](https://docs.astral.sh/uv/).
@@ -81,8 +120,13 @@ cp .env.example .env      # fill in the four values at the top (openssl rand -he
 make up
 make migrate
 make tenant
-curl http://localhost:8080/healthz
+make workflows            # load the n8n workflows and their credentials, switch them on
+make sim                  # play a scripted call against them
+make test-live
 ```
+
+Then open http://localhost:8080. To reach it from outside, `make tunnel` gives a free public
+address with no account ([docs/DEPLOY.md](docs/DEPLOY.md)).
 
 Only `/webhook/*`, `/api/*` and the page are reachable through Caddy. The n8n editor listens
 on localhost only.
@@ -93,11 +137,12 @@ on localhost only.
 db/migrations/   schema, the booking functions, the checker's tables, roles
 tenants/         one YAML file per demo company
 agent/           the prompt, tools, post-call fields and settings for the Retell agent
-scripts/         migrate, load a tenant, build and deploy the agent
-ledger/          the checker service (FastAPI). Reads the front desk's data, never writes it
-n8n/             workflows (coming)
-web/             the public page (placeholder)
-tests/
+scripts/         migrate, load a tenant, load workflows, deploy the agent, simulator, tunnel
+ledger/          the checker service (FastAPI). Reads the front desk's data, never writes it.
+                 Also the gate that starts browser calls
+n8n/workflows/   W0 verify-retell, W2 tools (more coming)
+web/             the page with the call button (the full public page comes later)
+tests/           unit tests; tests/live runs against the real workflows
 ```
 
 ## Prior work

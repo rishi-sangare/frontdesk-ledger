@@ -9,6 +9,8 @@ import sys
 import psycopg
 import yaml
 
+from tenant_vars import dynamic_variables
+
 TABLE_KEYS = {"id", "name", "timezone", "ref_prefix", "chaos", "crews", "service_zips"}
 
 
@@ -16,6 +18,9 @@ def load_tenant(conn: psycopg.Connection, path: str) -> str:
     with open(path) as f:
         t = yaml.safe_load(f)
     config = {k: v for k, v in t.items() if k not in TABLE_KEYS}
+    # What the agent is told at the start of each call. Stored here so the service that
+    # starts browser calls reads the same facts the prompt was written against.
+    config["agent_vars"] = dynamic_variables(t)
     with conn.transaction():
         conn.execute(
             """

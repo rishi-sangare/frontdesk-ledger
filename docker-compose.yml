@@ -48,6 +48,7 @@ services:
       NODE_FUNCTION_ALLOW_BUILTIN: crypto
     volumes:
       - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
     ports:
       - "127.0.0.1:${N8N_PORT:-5678}:5678"
 
@@ -58,6 +59,10 @@ services:
       postgres: { condition: service_healthy }
     environment:
       LEDGER_DATABASE_URL: postgresql://ledger_ro:${LEDGER_DB_PASSWORD:?set LEDGER_DB_PASSWORD in .env}@postgres:5432/frontdesk
+      # Only used to start browser calls. Empty means the call button says "not switched on yet".
+      RETELL_API_KEY: ${RETELL_API_KEY:-}
+      RETELL_AGENT_ID: ${RETELL_AGENT_ID:-}
+      BUILD_HASH: ${BUILD_HASH:-dev}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz',timeout=3)"]
       interval: 15s

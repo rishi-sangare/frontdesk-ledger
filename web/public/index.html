@@ -5,18 +5,100 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Front Desk Ledger</title>
 <style>
-  body { font: 16px/1.5 system-ui, sans-serif; background: #0f1318; color: #e6e9ee; max-width: 40rem; margin: 15vh auto; padding: 0 1.25rem; }
+  :root { color-scheme: dark; }
+  body { font: 16px/1.55 system-ui, sans-serif; background: #0f1318; color: #e6e9ee; max-width: 40rem; margin: 12vh auto; padding: 0 1.25rem; }
+  h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
   code { background: #171d25; padding: .1rem .35rem; border-radius: .25rem; }
   .muted { color: #9aa4b2; }
+  .card { background: #151b23; border: 1px solid #232c38; border-radius: .6rem; padding: 1.1rem 1.25rem; margin: 1.5rem 0; }
+  button { font: inherit; font-weight: 600; color: #0f1318; background: #f2b84b; border: 0; border-radius: .5rem; padding: .7rem 1.2rem; cursor: pointer; }
+  button:disabled { opacity: .55; cursor: default; }
+  button.live { background: #ef6a5b; color: #fff; }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  #status { margin: .8rem 0 0; min-height: 1.5em; }
+  ul { padding-left: 1.1rem; margin: .5rem 0 0; }
 </style>
 </head>
 <body>
 <h1>Front Desk Ledger</h1>
-<p>An open AI front desk for a company that does not exist. The live page is not built yet.</p>
-<p class="muted">Checker status: <code id="s">checking</code></p>
-<script>
-  fetch('/healthz').then(r => r.json()).then(j => { document.getElementById('s').textContent = j.status; })
-    .catch(() => { document.getElementById('s').textContent = 'offline'; });
+<p class="muted">An AI front desk for a company that does not exist. It books into a real database, and it may only confirm what the database confirms.</p>
+
+<div class="card">
+  <strong>Call Brasswick Plumbing &amp; Heating</strong>
+  <p class="muted" style="margin:.35rem 0 .9rem">Talk to the front desk from your browser. Try booking a visit for a leak in ZIP 43215.</p>
+  <button id="call" type="button">Call from your browser</button>
+  <p id="status" class="muted" role="status" aria-live="polite"></p>
+</div>
+
+<div class="card">
+  <strong>Before you call</strong>
+  <ul class="muted">
+    <li>Brasswick is made up. No plumber will come.</li>
+    <li>The call is transcribed. Use made-up details, not your real name, address or phone number.</li>
+    <li>If you have a real emergency, hang up and call your local emergency number.</li>
+    <li>Calls end after four minutes. Three calls a day from one connection.</li>
+  </ul>
+</div>
+
+<p class="muted">Checker status: <code id="s">checking</code> · the page that checks each call against its booking is not built yet.</p>
+
+<script type="module">
+  const SDK = "https://esm.sh/retell-client-js-sdk@3.0.5";
+  const button = document.getElementById("call");
+  const status = document.getElementById("status");
+  let client = null;
+  let live = false;
+
+  fetch("/healthz").then(r => r.json()).then(j => { document.getElementById("s").textContent = j.status; })
+    .catch(() => { document.getElementById("s").textContent = "offline"; });
+
+  function idle(message) {
+    live = false;
+    button.disabled = false;
+    button.classList.remove("live");
+    button.textContent = "Call from your browser";
+    if (message !== undefined) status.textContent = message;
+  }
+
+  async function start() {
+    button.disabled = true;
+    status.textContent = "Starting the call…";
+    let call;
+    try {
+      const r = await fetch("/api/v1/web-call", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tenant: "brasswick" }),
+      });
+      call = await r.json();
+      if (!r.ok) return idle(call.message || "The call could not be started.");
+    } catch (e) {
+      return idle("The call could not be started. Check your connection and try again.");
+    }
+    try {
+      if (!client) {
+        const { RetellWebClient } = await import(SDK);
+        client = new RetellWebClient();
+        client.on("call_started", () => { status.textContent = "Connected. Say hello."; });
+        client.on("call_ended", () => idle("Call ended."));
+        client.on("error", () => { client.stopCall(); idle("The call dropped. You can try again."); });
+      }
+      await client.startCall({
+        callId: call.call_id, accessToken: call.access_token,
+        transport: call.transport, iceServers: call.ice_servers,
+      });
+      live = true;
+      button.disabled = false;
+      button.classList.add("live");
+      button.textContent = "Hang up";
+      status.textContent = "Connecting… allow the microphone if your browser asks.";
+    } catch (e) {
+      idle("The call could not connect. Allow the microphone and try again.");
+    }
+  }
+
+  button.addEventListener("click", () => {
+    if (live && client) { client.stopCall(); idle("Call ended."); } else { start(); }
+  });
 </script>
 </body>
 </html>

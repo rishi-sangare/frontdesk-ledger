@@ -1,0 +1,278 @@
+{
+  "id": "fdlW2Tools",
+  "name": "W2 tools",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## W2 tools\nEvery tool the voice agent can use arrives here: `check_service_area`, `get_open_slots`, `book_visit`, `find_booking`, `reschedule_visit`, `cancel_visit`, `page_on_call`, `take_message`.\n\nA caller is waiting while this runs, so it is short on purpose: check the signature, run **one** database function, answer.\n\nThe answer is always `{ ok, code, say, facts }`. The agent may only confirm something by reading `say` from an answer where `ok` is true.",
+        "height": 280,
+        "width": 520,
+        "color": 7
+      },
+      "id": "about",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "content": "Only the call id, call type, start time, metadata and dynamic variables. The transcript in Retell's request is not passed on.\n\nThe tool name comes from the signed body, and the tenant from the call's metadata. Neither can be changed by what the caller says.",
+        "height": 200,
+        "width": 440,
+        "color": 5
+      },
+      "id": "what-reaches-the-database",
+      "name": "What reaches the database",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        330,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "content": "The agent still gets a sentence it can say, never an error page. The database function also leaves a task for a person.",
+        "height": 130,
+        "width": 440,
+        "color": 3
+      },
+      "id": "if-anything-here-breaks",
+      "name": "If anything here breaks",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        330,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "retell/tool",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "w2-webhook",
+      "name": "Retell calls a tool",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        60
+      ],
+      "webhookId": "fdl-retell-tool"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fdlW0VerifyRetell"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "w2-verify",
+      "name": "Verify signature (W0)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        -340,
+        60
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "valid",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "w2-if",
+      "name": "Signed by Retell?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -120,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.tool_dispatch($1::jsonb, $2, $3::jsonb) AS result",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify({ call_id: $json.body.call?.call_id, call_type: $json.body.call?.call_type, start_timestamp: $json.body.call?.start_timestamp, metadata: $json.body.call?.metadata, retell_llm_dynamic_variables: $json.body.call?.retell_llm_dynamic_variables }), $json.body.name ?? null, JSON.stringify($json.body.args ?? {}) ] }}"
+        }
+      },
+      "id": "w2-run",
+      "name": "Run the tool",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        120,
+        -40
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.result }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "w2-answer",
+      "name": "Answer the agent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        360,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\": false, \"code\": \"ERROR\", \"say\": \"I couldn't confirm that just now. I can have someone from the office call you back.\", \"facts\": {}}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "w2-fallback",
+      "name": "Answer with a call-back line",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        360,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\": false, \"code\": \"UNAUTHORIZED\"}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "w2-refuse",
+      "name": "Refuse (401)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        120,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Retell calls a tool": {
+      "main": [
+        [
+          {
+            "node": "Verify signature (W0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify signature (W0)": {
+      "main": [
+        [
+          {
+            "node": "Signed by Retell?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer with a call-back line",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signed by Retell?": {
+      "main": [
+        [
+          {
+            "node": "Run the tool",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refuse (401)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run the tool": {
+      "main": [
+        [
+          {
+            "node": "Answer the agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer with a call-back line",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

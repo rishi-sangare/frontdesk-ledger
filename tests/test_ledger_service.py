@@ -18,7 +18,8 @@ from app.main import app  # noqa: E402
 def test_health_and_first_numbers(db):
     with TestClient(app) as client:
         h = client.get("/healthz")
-        assert h.status_code == 200 and h.json() == {"status": "ok", "migrations": 4}
+        n = len(list((pathlib.Path(__file__).resolve().parent.parent / "db" / "migrations").glob("*.sql")))
+        assert h.status_code == 200 and h.json() == {"status": "ok", "migrations": n}
 
         s = client.get("/api/v1/summary").json()
         assert s["demo"] is True

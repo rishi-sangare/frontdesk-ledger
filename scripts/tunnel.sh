@@ -48,11 +48,13 @@ set_env PUBLIC_HOST "$HOST"
 set_env PUBLIC_PROTOCOL https
 docker compose up -d n8n >/dev/null 2>&1
 
-# A new address takes a few seconds to start resolving.
+# A new address takes a while to start resolving. Ask a public resolver rather than this
+# computer's own, which would remember "no such name" from a lookup made too early.
 ok=""
-for _ in $(seq 1 30); do
-    if curl -fsS --max-time 8 "$URL/healthz" >/dev/null 2>&1; then ok=1; break; fi
-    sleep 2
+sleep 5
+for _ in $(seq 1 40); do
+    if curl -fsS --max-time 8 --doh-url https://1.1.1.1/dns-query "$URL/healthz" >/dev/null 2>&1; then ok=1; break; fi
+    sleep 3
 done
 
 echo
@@ -60,8 +62,14 @@ echo "Public address:  $URL"
 if [ -n "$ok" ]; then
     echo "Checked from outside: $URL/healthz answers."
 else
-    echo "The address did not answer yet. Give it a minute, then open $URL/healthz"
+    echo "The address did not answer within two minutes. Stop this (Ctrl-C) and run 'make tunnel' again."
 fi
 echo "It works while this window stays open and this computer is on (lid open, plugged in)."
-echo "Next: 'make agent-deploy' points the voice agent at this address."
+# The voice agent has to be told the new address every time it changes.
+if grep -q -E '^RETELL_API_KEY=.+' .env && [ -f agent/.deployed.json ]; then
+    echo "Pointing the voice agent at this address..."
+    make agent-deploy 2>&1 | tail -2
+else
+    echo "When the Retell key is in .env, 'make agent-deploy' points the voice agent at this address."
+fi
 wait "$PID"

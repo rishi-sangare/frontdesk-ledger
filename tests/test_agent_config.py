@@ -72,7 +72,7 @@ def test_tools_are_shaped_the_way_retell_expects():
         assert re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name)
         if t["type"] != "custom":
             continue
-        assert t["url"] == f"https://desk.example.test/webhook/retell/tool/{name}"
+        assert t["url"] == "https://desk.example.test/webhook/retell/tool"
         assert t["parameters"]["type"] == "object"
         assert set(t["parameters"]["required"]) <= set(t["parameters"]["properties"])
         assert 1000 <= t["timeout_ms"] <= 600000 and 0 <= t["max_retry"] <= 5

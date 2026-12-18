@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Load the workflows in n8n/workflows into the running n8n and switch them on.
+# Also creates the two credentials they use. Safe to run again after any change.
+#
+#     make workflows
+#
+# The Retell key is read from RETELL_API_KEY in .env. Until that is set, a random local
+# key is made (LOCAL_SIGNING_KEY) so the call simulator can sign requests the same way
+# Retell does. Nothing signed with the local key is accepted once the real key is in.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ -f .env ] || { echo "No .env here. Copy .env.example to .env first."; exit 1; }
+
+read_env() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- || true; }
+
+KEY="$(read_env RETELL_API_KEY)"
+if [ -z "$KEY" ]; then
+    KEY="$(read_env LOCAL_SIGNING_KEY)"
+    if [ -z "$KEY" ]; then
+        KEY="local_dev_$(openssl rand -hex 24)"
+        printf '\n# Stands in for the Retell key on this computer until RETELL_API_KEY is set.\nLOCAL_SIGNING_KEY=%s\n' "$KEY" >> .env
+    fi
+    echo "Signing key: local stand-in (RETELL_API_KEY is empty)"
+else
+    echo "Signing key: RETELL_API_KEY"
+fi
+PG_PASSWORD="$(read_env N8N_DB_PASSWORD)"
+[ -n "$PG_PASSWORD" ] || { echo "N8N_DB_PASSWORD is empty in .env"; exit 1; }
+
+# The credentials file exists only inside the container, only for the import.
+docker compose exec -T -e FDL_KEY="$KEY" -e FDL_PG_PASSWORD="$PG_PASSWORD" n8n sh -c '
+set -e
+umask 077
+node -e "
+const fs = require(\"fs\");
+fs.writeFileSync(\"/tmp/fdl-credentials.json\", JSON.stringify([
+  { id: \"fdlPostgres\", name: \"Front desk database (n8n_rw)\", type: \"postgres\",
+    data: { host: \"postgres\", port: 5432, database: \"frontdesk\", user: \"n8n_rw\",
+            password: process.env.FDL_PG_PASSWORD, ssl: \"disable\" } },
+  { id: \"fdlRetellKey\", name: \"Retell webhook key\", type: \"crypto\",
+    data: { hmacSecret: process.env.FDL_KEY } },
+]));
+"
+trap "rm -f /tmp/fdl-credentials.json" EXIT
+n8n import:credentials --input=/tmp/fdl-credentials.json
+n8n import:workflow --separate --input=/workflows
+for f in /workflows/*.json; do
+    id="$(node -e "console.log(JSON.parse(require(\"fs\").readFileSync(\"$f\", \"utf8\")).id)")"
+    n8n publish:workflow --id="$id"
+done
+' 2>&1 | grep -v -E "^(Permissions|n8n ready|Could not|$)" || true
+
+# n8n registers webhooks when it starts.
+docker compose restart n8n >/dev/null
+printf 'Waiting for n8n'
+for _ in $(seq 1 60); do
+    if docker compose exec -T n8n wget -q -O /dev/null http://127.0.0.1:5678/healthz/readiness 2>/dev/null; then
+        echo " ready."; exit 0
+    fi
+    printf '.'; sleep 2
+done
+echo " n8n did not come back. Check: docker compose logs --tail=50 n8n"; exit 1

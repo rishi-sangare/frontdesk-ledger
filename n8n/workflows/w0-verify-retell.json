@@ -1,0 +1,202 @@
+{
+  "id": "fdlW0VerifyRetell",
+  "name": "W0 verify-retell",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## W0 verify-retell\nCalled first by every workflow that Retell talks to.\n\n**In:** the webhook item, untouched (raw body on, so the bytes are exactly what was signed).\n**Out:** `{ valid, reason, replay, body }`.\n\nThe key is in the **Retell webhook key** credential, never in this file.",
+        "height": 220,
+        "width": 440,
+        "color": 7
+      },
+      "id": "about",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "A good signature is remembered for 15 minutes and `replay` says if it was seen before.\n\nTool calls are safe to repeat (same call + same slot = same answer), so the tools workflow ignores `replay`. The events workflow does not.",
+        "height": 200,
+        "width": 420,
+        "color": 5
+      },
+      "id": "why-not-reject-replays",
+      "name": "Why not reject replays",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        520,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "w0-trigger",
+      "name": "When another workflow calls",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pull out the three things the check needs: the exact bytes Retell sent, the timestamp\n// and the digest from the X-Retell-Signature header (\"v=<ms timestamp>,d=<64 hex chars>\").\n// No secret is read here. The key lives in an n8n credential used by the next node.\nconst item = $input.first();\nconst headers = item.json.headers || {};\nconst signature = String(headers['x-retell-signature'] || '');\n\nlet raw = '';\nif (item.binary && item.binary.data) {\n  raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8');\n}\n\nconst m = /^v=(\\d+),d=([0-9a-f]{64})$/.exec(signature);\nreturn [{\n  json: {\n    raw,\n    digest: m ? m[2] : '',\n    age_ms: m ? Math.abs(Date.now() - Number(m[1])) : null,\n    reason: !signature ? 'missing_signature' : (!m ? 'malformed_signature' : null),\n    // Retell signs the raw body with the timestamp appended.\n    to_sign: raw + (m ? m[1] : ''),\n  },\n}];\n"
+      },
+      "id": "w0-read",
+      "name": "Read signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.to_sign }}",
+        "dataPropertyName": "expected",
+        "encoding": "hex"
+      },
+      "id": "w0-hmac",
+      "name": "Compute HMAC-SHA256",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        0
+      ],
+      "credentials": {
+        "crypto": {
+          "id": "fdlRetellKey",
+          "name": "Retell webhook key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Compare what we computed with what was sent, without stopping at the first\n// different character, and refuse anything older than five minutes.\nconst j = $input.first().json;\nconst FIVE_MINUTES = 5 * 60 * 1000;\nlet reason = j.reason;\n\nif (!reason && j.age_ms > FIVE_MINUTES) reason = 'stale_timestamp';\nif (!reason) {\n  const a = String(j.expected || '');\n  const b = String(j.digest || '');\n  let diff = a.length ^ b.length;\n  for (let i = 0; i < 64; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);\n  if (diff !== 0) reason = 'wrong_digest';\n}\n\nlet body = null;\nif (!reason) {\n  try { body = JSON.parse(j.raw); } catch (e) { reason = 'body_not_json'; }\n}\nreturn [{ json: { valid: !reason, reason: reason || null, digest: j.digest, age_ms: j.age_ms, body } }];\n"
+      },
+      "id": "w0-decide",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        140,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.signature_result($1::boolean, $2, $3, '{}'::jsonb) AS seen",
+        "options": {
+          "queryReplacement": "={{ [ $json.valid, $json.valid ? $json.digest : null, $json.reason ] }}"
+        }
+      },
+      "id": "w0-remember",
+      "name": "Remember it",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        360,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// What the calling workflow gets back. The digest and the raw body stay in here.\nconst d = $('Decide').first().json;\nconst seen = $input.first().json.seen || {};\nreturn [{ json: { valid: d.valid, reason: d.reason, replay: seen.replay === true, age_ms: d.age_ms, body: d.body } }];\n"
+      },
+      "id": "w0-result",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        580,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When another workflow calls": {
+      "main": [
+        [
+          {
+            "node": "Read signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read signature": {
+      "main": [
+        [
+          {
+            "node": "Compute HMAC-SHA256",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute HMAC-SHA256": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Remember it",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember it": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
