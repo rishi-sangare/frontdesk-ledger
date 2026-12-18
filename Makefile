@@ -1,7 +1,7 @@
 PY = uv run -q --python 3.12 --with pytest --with 'psycopg[binary,pool]' --with pyyaml --with fastapi --with httpx
 TEST_DB = postgresql://postgres:test@127.0.0.1:55432/fdl_test
 
-.PHONY: up down logs migrate tenant workflows sim test test-db test-live agent-dry agent-deploy ship tunnel
+.PHONY: backfill up down logs migrate tenant workflows sim test test-db test-live agent-dry agent-deploy ship tunnel
 
 up:            ## start everything
 	docker compose up -d --build
@@ -21,8 +21,11 @@ tenant:        ## load every tenant file
 workflows:     ## load n8n/workflows into n8n, create its credentials, switch the workflows on
 	@./scripts/n8n_setup.sh
 
-sim:           ## play a scripted call against the tools, signed like Retell: make sim [BASE=https://...]
-	@uv run -q --python 3.12 python scripts/sim_call.py $(BASE)
+sim:           ## play a scripted call, signed like Retell: make sim [FAULT=lost_booking] [BASE=https://...]
+	@uv run -q --python 3.12 python scripts/sim_call.py $(BASE) --fault=$(FAULT)
+
+backfill:      ## fetch a finished call from Retell and replay its events: make backfill CALL=call_...
+	@cd scripts && uv run -q --python 3.12 python backfill_call.py $(CALL) $(BASE)
 
 test-db:       ## a throwaway Postgres for the tests
 	@docker rm -f fdl-test-pg >/dev/null 2>&1 || true

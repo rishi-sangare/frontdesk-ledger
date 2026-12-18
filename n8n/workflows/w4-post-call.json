@@ -1,0 +1,263 @@
+{
+  "id": "fdlW4PostCall",
+  "name": "W4 post-call",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## W4 post-call\nRetell sends `call_started`, `call_ended` and `call_analyzed` here.\n\nEach event is stored once (Retell retries, so duplicates are expected) and the call row is filled in: how long, why it ended, what it cost, how fast it answered, and the fields Retell extracted from the conversation.\n\nThe checker picks the call up from the database a few seconds later. Nothing here waits for it.",
+        "height": 260,
+        "width": 520,
+        "color": 7
+      },
+      "id": "about",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "content": "Retell gets a 200 only once the event is in the database. If the database is down it gets a 500 and tries again.",
+        "height": 130,
+        "width": 420,
+        "color": 5
+      },
+      "id": "answer-only-after-storing",
+      "name": "Answer only after storing",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        330,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "retell/events",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "w4-webhook",
+      "name": "Retell sends an event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        60
+      ],
+      "webhookId": "fdl-retell-events"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fdlW0VerifyRetell"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "w4-verify",
+      "name": "Verify signature (W0)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        -340,
+        60
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "valid",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "w4-if",
+      "name": "Signed by Retell?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -120,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.call_event($1::jsonb) AS result",
+        "options": {
+          "queryReplacement": "={{ [ JSON.stringify($json.body) ] }}"
+        }
+      },
+      "id": "w4-store",
+      "name": "Store the event",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        120,
+        -40
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.result }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "w4-ok",
+      "name": "Stored (200)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        360,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"stored\": false}",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "id": "w4-retry",
+      "name": "Not stored, try again (500)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        360,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"stored\": false, \"code\": \"UNAUTHORIZED\"}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "w4-refuse",
+      "name": "Refuse (401)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        120,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Retell sends an event": {
+      "main": [
+        [
+          {
+            "node": "Verify signature (W0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify signature (W0)": {
+      "main": [
+        [
+          {
+            "node": "Signed by Retell?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not stored, try again (500)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signed by Retell?": {
+      "main": [
+        [
+          {
+            "node": "Store the event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refuse (401)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store the event": {
+      "main": [
+        [
+          {
+            "node": "Stored (200)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not stored, try again (500)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "fdlW10Error"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

@@ -4,101 +4,389 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Front Desk Ledger</title>
+<meta name="description" content="A voice agent that books visits, and a separate checker that compares what it said on every call with what actually exists.">
 <style>
-  :root { color-scheme: dark; }
-  body { font: 16px/1.55 system-ui, sans-serif; background: #0f1318; color: #e6e9ee; max-width: 40rem; margin: 12vh auto; padding: 0 1.25rem; }
-  h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
-  code { background: #171d25; padding: .1rem .35rem; border-radius: .25rem; }
-  .muted { color: #9aa4b2; }
-  .card { background: #151b23; border: 1px solid #232c38; border-radius: .6rem; padding: 1.1rem 1.25rem; margin: 1.5rem 0; }
-  button { font: inherit; font-weight: 600; color: #0f1318; background: #f2b84b; border: 0; border-radius: .5rem; padding: .7rem 1.2rem; cursor: pointer; }
+  :root {
+    color-scheme: dark;
+    --bg: #0d1015; --panel: #141920; --panel-2: #10141a; --line: #232b36; --line-2: #2e3846;
+    --text: #e7eaef; --muted: #98a2b1; --faint: #6b7686;
+    --amber: #f2b84b; --kept: #5fd39a; --broken: #ff6f61; --mismatch: #ffa24a; --repaired: #7db8ff; --unrep: #d79bff;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 68rem; margin: 0 auto; padding: 2.5rem 1.25rem 5rem; }
+  h1 { font-size: clamp(1.9rem, 4.5vw, 2.9rem); line-height: 1.08; letter-spacing: -.02em; margin: .6rem 0 .8rem; max-width: 20ch; }
+  h2 { font-size: 1.05rem; margin: 0; letter-spacing: .01em; }
+  p { margin: 0; }
+  .muted { color: var(--muted); }
+  .eyebrow { font: 600 .74rem/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--amber); }
+  .lede { color: var(--muted); max-width: 58ch; font-size: 1.06rem; }
+  .demo-flag { display: inline-block; margin-top: 1rem; font: .8rem/1.3 var(--mono); color: var(--muted); border: 1px dashed var(--line-2); border-radius: .4rem; padding: .35rem .6rem; }
+
+  .top { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 1.25rem; margin-top: 2.2rem; align-items: start; }
+  @media (max-width: 54rem) { .top { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: .8rem; padding: 1.25rem; }
+  .panel + .panel { margin-top: 1.25rem; }
+  .panel > header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: .8rem; }
+  .small { font-size: .88rem; }
+
+  fieldset { border: 0; padding: 0; margin: 1rem 0 0; }
+  legend { padding: 0; font-weight: 600; font-size: .92rem; margin-bottom: .5rem; }
+  .faults { display: grid; gap: .4rem; }
+  .fault { display: grid; grid-template-columns: auto 1fr; gap: .1rem .65rem; align-items: start; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: .55rem; cursor: pointer; background: var(--panel-2); }
+  .fault:hover { border-color: var(--line-2); }
+  .fault:has(input:checked) { border-color: var(--amber); background: #1b1a14; }
+  .fault:has(input:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
+  .fault input { margin: .3rem 0 0; accent-color: var(--amber); }
+  .fault b { font-weight: 600; font-size: .94rem; }
+  .fault span { grid-column: 2; color: var(--muted); font-size: .84rem; line-height: 1.4; }
+
+  .callrow { display: flex; align-items: center; gap: 1rem; margin-top: 1.1rem; flex-wrap: wrap; }
+  button { font: inherit; font-weight: 650; color: #14110a; background: var(--amber); border: 0; border-radius: .55rem; padding: .78rem 1.3rem; cursor: pointer; }
+  button:hover { filter: brightness(1.07); }
   button:disabled { opacity: .55; cursor: default; }
-  button.live { background: #ef6a5b; color: #fff; }
+  button.live { background: var(--broken); color: #fff; }
   button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-  #status { margin: .8rem 0 0; min-height: 1.5em; }
-  ul { padding-left: 1.1rem; margin: .5rem 0 0; }
+  #status { min-height: 1.5em; }
+  ul.notes { padding-left: 1.1rem; margin: 0; color: var(--muted); font-size: .9rem; }
+  ul.notes li + li { margin-top: .25rem; }
+
+  /* the visitor's own call, live */
+  #mine { margin-top: 1.1rem; border-top: 1px dashed var(--line-2); padding-top: 1rem; }
+  #mine[hidden] { display: none; }
+  .steps { list-style: none; padding: 0; margin: .6rem 0 0; font: .84rem/1.5 var(--mono); }
+  .steps li { display: flex; gap: .6rem; align-items: baseline; padding: .12rem 0; animation: rise .35s ease-out both; }
+  .steps .dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--kept); flex: none; transform: translateY(-1px); }
+  .steps .dot.bad { background: var(--broken); }
+  .steps .dot.wait { background: var(--faint); animation: pulse 1.2s ease-in-out infinite; }
+  .steps .ms { color: var(--faint); margin-left: auto; }
+
+  /* scoreboard */
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .tile { background: var(--panel-2); border: 1px solid var(--line); border-radius: .55rem; padding: .7rem .8rem; }
+  .tile b { display: block; font: 600 1.45rem/1.1 var(--mono); font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--muted); font-size: .8rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: .9rem; font-size: .86rem; }
+  th, td { text-align: right; padding: .38rem .3rem; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  th { color: var(--faint); font-weight: 500; font-size: .74rem; border-top: 0; }
+  th:first-child, td:first-child { text-align: left; }
+  td.zero { color: var(--faint); }
+
+  /* the ledger */
+  .ledger-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: 3rem 0 .9rem; flex-wrap: wrap; }
+  .filters { display: flex; gap: .35rem; flex-wrap: wrap; }
+  .filters button { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: .3rem .7rem; font-weight: 500; font-size: .85rem; border-radius: 2rem; }
+  .filters button[aria-pressed="true"] { color: var(--text); border-color: var(--amber); }
+  .entry { background: var(--panel); border: 1px solid var(--line); border-radius: .8rem; margin-bottom: .8rem; overflow: hidden; }
+  .entry.new { animation: rise .4s ease-out both; }
+  .entry-head { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; padding: .7rem 1rem; border-bottom: 1px solid var(--line); font: .8rem/1.4 var(--mono); color: var(--muted); }
+  .tag { border: 1px solid var(--line-2); border-radius: .3rem; padding: .08rem .4rem; color: var(--text); letter-spacing: .04em; text-transform: uppercase; font-size: .7rem; }
+  .tag.injected { border-color: var(--mismatch); color: var(--mismatch); }
+  .tag.simulated { color: var(--muted); }
+  .tools { padding: .55rem 1rem 0; font: .78rem/1.6 var(--mono); color: var(--faint); }
+  .tools b { color: var(--muted); font-weight: 500; }
+  .tools .bad { color: var(--broken); }
+  .promise { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 9.5rem; gap: 1rem; padding: .85rem 1rem; align-items: center; }
+  .promise + .promise { border-top: 1px dashed var(--line); }
+  @media (max-width: 46rem) { .promise { grid-template-columns: 1fr; gap: .5rem; } }
+  .col small { display: block; font: 600 .66rem/1 var(--mono); letter-spacing: .14em; color: var(--faint); margin-bottom: .3rem; }
+  .col p { font-size: .92rem; }
+  .col p.none { color: var(--broken); }
+  .why { grid-column: 1 / -1; color: var(--muted); font-size: .84rem; margin-top: -.3rem; }
+  .stamp { justify-self: end; font: 700 .78rem/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; padding: .5rem .6rem; border: 2px solid currentColor; border-radius: .3rem; transform: rotate(-4deg); white-space: nowrap; }
+  .stamp.fresh { animation: thunk .45s cubic-bezier(.2, 1.4, .4, 1) both; }
+  @media (max-width: 46rem) { .stamp { justify-self: start; } }
+  .kept { color: var(--kept); } .broken { color: var(--broken); } .mismatch { color: var(--mismatch); }
+  .repaired { color: var(--repaired); } .unreported_action { color: var(--unrep); } .unverifiable { color: var(--faint); }
+  .repair { padding: .6rem 1rem .8rem; border-top: 1px solid var(--line); background: var(--panel-2); font: .8rem/1.6 var(--mono); color: var(--muted); }
+  .repair b { color: var(--repaired); font-weight: 600; }
+  .repair.open b { color: var(--mismatch); }
+  .nothing { padding: .8rem 1rem; color: var(--faint); font-size: .88rem; }
+  .empty { color: var(--muted); padding: 2rem 0; text-align: center; border: 1px dashed var(--line); border-radius: .8rem; }
+
+  .how { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin-top: 1rem; }
+  @media (max-width: 54rem) { .how { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .how div { border-top: 2px solid var(--line-2); padding-top: .7rem; }
+  .how b { display: block; font: 600 .74rem/1 var(--mono); color: var(--amber); letter-spacing: .1em; margin-bottom: .45rem; }
+  .how p { color: var(--muted); font-size: .9rem; }
+  footer { margin-top: 3rem; color: var(--faint); font-size: .84rem; }
+
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes thunk { from { opacity: 0; transform: rotate(-4deg) scale(1.7); } }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 </style>
 </head>
 <body>
-<h1>Front Desk Ledger</h1>
-<p class="muted">An AI front desk for a company that does not exist. It books into a real database, and it may only confirm what the database confirms.</p>
+<main>
+  <p class="eyebrow">Front Desk Ledger</p>
+  <h1>The agent says “you’re booked”. Something else checks.</h1>
+  <p class="lede">A voice agent answers the phone for a plumbing company and books visits. After every call, a separate checker compares each thing the agent promised with what actually exists. If they differ, a repair workflow puts it right or hands it to a person. You can call it, and you can break it on purpose.</p>
+  <p class="demo-flag">Demo. Brasswick Plumbing &amp; Heating is made up. No plumber will come.</p>
 
-<div class="card">
-  <strong>Call Brasswick Plumbing &amp; Heating</strong>
-  <p class="muted" style="margin:.35rem 0 .9rem">Talk to the front desk from your browser. Try booking a visit for a leak in ZIP 43215.</p>
-  <button id="call" type="button">Call from your browser</button>
-  <p id="status" class="muted" role="status" aria-live="polite"></p>
-</div>
+  <div class="top">
+    <section class="panel" aria-labelledby="call-h">
+      <header><h2 id="call-h">Call the front desk</h2><span class="muted small">from your browser, no phone needed</span></header>
+      <p class="muted small">Ask for a visit for a leak in ZIP 43215. It will offer times, take a name, address and phone number, read them back, then book.</p>
 
-<div class="card">
-  <strong>Before you call</strong>
-  <ul class="muted">
-    <li>Brasswick is made up. No plumber will come.</li>
-    <li>The call is transcribed. Use made-up details, not your real name, address or phone number.</li>
-    <li>If you have a real emergency, hang up and call your local emergency number.</li>
-    <li>Calls end after four minutes. Three calls a day from one connection.</li>
-  </ul>
-</div>
+      <fieldset>
+        <legend>What should go wrong on your call?</legend>
+        <div class="faults" id="faults">
+          <label class="fault"><input type="radio" name="fault" value="" checked><b>Nothing</b><span>A normal call. The checker should mark every promise kept.</span></label>
+        </div>
+      </fieldset>
 
-<p class="muted">Checker status: <code id="s">checking</code> · the page that checks each call against its booking is not built yet.</p>
+      <div class="callrow">
+        <button id="call" type="button">Call from your browser</button>
+        <p id="status" class="muted small" role="status" aria-live="polite"></p>
+      </div>
+
+      <div id="mine" hidden>
+        <h2 id="mine-h">Your call</h2>
+        <ol class="steps" id="mine-steps" aria-live="polite"></ol>
+      </div>
+    </section>
+
+    <div>
+      <section class="panel" aria-labelledby="score-h">
+        <header><h2 id="score-h">So far</h2><span class="muted small" id="beat">checker: checking</span></header>
+        <div class="tiles">
+          <div class="tile"><b id="t-answer">–</b><span>median time to answer, visitor calls</span></div>
+          <div class="tile"><b id="t-repair">–</b><span>average time from end of call to repaired</span></div>
+          <div class="tile"><b id="t-tool">–</b><span>slowest 5% of tool calls, inside the database</span></div>
+          <div class="tile"><b id="t-refused">–</b><span>unsigned requests refused</span></div>
+        </div>
+        <table aria-label="Promises checked, by where the call came from">
+          <thead><tr><th>Promises checked</th><th>kept</th><th>broken</th><th>wrong</th><th>unsaid</th><th>repaired</th></tr></thead>
+          <tbody id="score-rows"></tbody>
+        </table>
+        <p class="muted small" style="margin-top:.7rem">Test traffic is never mixed into the visitor numbers.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="notes-h">
+        <header><h2 id="notes-h">Before you call</h2></header>
+        <ul class="notes">
+          <li>Use made-up details, not your real name, address or phone number.</li>
+          <li>The call is transcribed by the voice platform. This site stores no transcript and no recording.</li>
+          <li>For a real emergency, hang up and call your local emergency number.</li>
+          <li>Calls end after four minutes. Three calls a day from one connection.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+
+  <div class="ledger-head">
+    <div>
+      <p class="eyebrow">The ledger</p>
+      <h2 style="font-size:1.4rem;margin-top:.5rem">Every call, what was said, what was found</h2>
+    </div>
+    <div class="filters" role="group" aria-label="Which calls to show">
+      <button type="button" data-origin="" aria-pressed="true">All</button>
+      <button type="button" data-origin="organic" aria-pressed="false">Visitor calls</button>
+      <button type="button" data-origin="injected" aria-pressed="false">Fault armed</button>
+      <button type="button" data-origin="simulated" aria-pressed="false">Scripted tests</button>
+    </div>
+  </div>
+  <div id="feed"><p class="empty">Loading the ledger…</p></div>
+
+  <p class="eyebrow" style="margin-top:3rem">How it works</p>
+  <div class="how">
+    <div><b>1 · SIGNED TOOLS</b><p>The agent’s tools are webhooks in n8n. Each request is checked against the voice platform’s signature before anything runs.</p></div>
+    <div><b>2 · THE DATABASE DECIDES</b><p>Postgres does the booking. Two crews, no overlapping visits, and a retry books nothing twice. The sentence the caller hears is built from the stored row.</p></div>
+    <div><b>3 · A SEPARATE CHECKER</b><p>A second service with read-only access lists what was promised on the call and looks for each thing. It cannot change a booking.</p></div>
+    <div><b>4 · REPAIR, THEN CHECK AGAIN</b><p>A workflow fixes what it can and opens a task for a person when it cannot. A repair only counts once the checker has seen it.</p></div>
+  </div>
+
+  <footer>Built by Rishi Sangare with Retell, n8n, Postgres and FastAPI. Nothing on this page identifies a caller.</footer>
+</main>
 
 <script type="module">
   const SDK = "https://esm.sh/retell-client-js-sdk@3.0.5";
-  const button = document.getElementById("call");
-  const status = document.getElementById("status");
-  let client = null;
-  let live = false;
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const button = $("call"), status = $("status");
+  let client = null, live = false, myCall = null, myFault = "", origin = "", firstPaint = true;
+  const seenStamps = new Set(), seenCalls = new Set();
 
-  fetch("/healthz").then(r => r.json()).then(j => { document.getElementById("s").textContent = j.status; })
-    .catch(() => { document.getElementById("s").textContent = "offline"; });
+  const VERDICT = { kept: "Kept", broken: "Broken", mismatch: "Wrong", unreported_action: "Unsaid", repaired: "Repaired", unverifiable: "Can’t check" };
+  const ORIGIN = { organic: "Visitor call", injected: "Fault armed", simulated: "Scripted test" };
+  const STEP = { detected: "found by the checker", rebooked: "booked again", moved_back: "moved back", read_back: "read back from the database",
+                 urgent_task_created: "urgent task for a person", task_created: "task for a person", cancelled_now: "cancelled" };
+  const TOOL = { check_service_area: "checked the service area", get_open_slots: "looked up open times", book_visit: "booked the visit",
+                 find_booking: "looked up a booking", reschedule_visit: "moved the visit", cancel_visit: "cancelled the visit",
+                 page_on_call: "paged the on-call plumber", take_message: "took a message" };
+  const NEEDS_REPAIR = ["broken", "mismatch", "unreported_action"];
 
-  function idle(message) {
-    live = false;
-    button.disabled = false;
-    button.classList.remove("live");
-    button.textContent = "Call from your browser";
-    if (message !== undefined) status.textContent = message;
+  const ms = (n) => n == null ? "–" : n >= 1000 ? (n / 1000).toFixed(1) + " s" : Math.round(n) + " ms";
+  const when = (iso) => iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const length = (n) => n == null ? null : Math.floor(n / 60000) + "m " + String(Math.round(n % 60000 / 1000)).padStart(2, "0") + "s";
+  const words = (s) => s.replaceAll("_", " ");
+
+  // ---- faults to choose from
+  fetch("/api/v1/faults").then(r => r.json()).then(list => {
+    for (const f of list) {
+      const label = el("label", "fault");
+      const input = el("input"); input.type = "radio"; input.name = "fault"; input.value = f.id;
+      label.append(input, el("b", "", f.title), el("span", "", f.what + " " + f.expect));
+      $("faults").append(label);
+    }
+  }).catch(() => {});
+
+  // ---- scoreboard
+  async function score() {
+    try {
+      const s = await (await fetch("/api/v1/scoreboard")).json();
+      const organic = s.calls.find(c => c.origin === "organic");
+      $("t-answer").textContent = ms(organic?.e2e_p50_ms);
+      $("t-repair").textContent = s.incidents.avg_seconds_to_repair == null ? "–" : s.incidents.avg_seconds_to_repair + " s";
+      $("t-tool").textContent = ms(s.tools.p95_ms);
+      $("t-refused").textContent = s.unsigned_requests_refused;
+      const beat = s.checker_last_seen_seconds_ago;
+      $("beat").textContent = beat == null ? "checker: not seen" : beat < 90 ? "checker: running" : "checker: silent for " + Math.round(beat / 60) + " min";
+      const rows = $("score-rows"); rows.replaceChildren();
+      for (const key of ["organic", "injected", "simulated"]) {
+        const p = s.promises[key] || {}, tr = el("tr");
+        tr.append(el("td", "", ORIGIN[key] + "s"));
+        for (const v of ["kept", "broken", "mismatch", "unreported_action", "repaired"]) tr.append(el("td", p[v] ? v : "zero", String(p[v] || 0)));
+        rows.append(tr);
+      }
+    } catch { $("beat").textContent = "checker: offline"; }
   }
 
+  // ---- the ledger
+  function found(v) {
+    const ev = v.evidence[0];
+    if (!ev) return ["nothing to look at", true];
+    if (!ev.found || !ev.observed) return [ev.system === "tasks" ? "no task" : ev.system === "price_list" ? "not on the price list" : "no booking", true];
+    const o = ev.observed;
+    if (ev.system === "tasks") return ["a task for the office", false];
+    if (ev.system === "price_list") return ["on the price list", false];
+    return [`${o.ref} · ${o.status} · ${o.window}`, NEEDS_REPAIR.includes(v.verdict) && v.verdict !== "unreported_action"];
+  }
+  function said(v) {
+    if (v.said) return "“" + v.said + "”";
+    if (v.source === "database") return "“I couldn’t confirm that just now.”";
+    if (v.kind === "booked") return "The agent said it was booked. No tool confirmed it.";
+    if (v.kind === "callback") return "The agent promised a call-back.";
+    if (v.kind === "price") return "The agent quoted a price.";
+    return "The agent said it was " + v.kind + ".";
+  }
+  function entry(c) {
+    const box = el("article", "entry" + (!firstPaint && !seenCalls.has(c.call_id) ? " new" : ""));
+    seenCalls.add(c.call_id);
+    const head = el("div", "entry-head");
+    head.append(el("span", "tag " + c.origin, ORIGIN[c.origin] + (c.fault ? ": " + words(c.fault) : "")));
+    head.append(el("span", "", when(c.started_at || c.created_at)));
+    for (const bit of [length(c.duration_ms), c.cost_cents != null ? c.cost_cents.toFixed(1) + "¢" : null, c.e2e_p50 ? "answered in " + ms(c.e2e_p50) : null]) if (bit) head.append(el("span", "", bit));
+    if (myCall && c.call_id === myCall) head.append(el("span", "tag", "your call"));
+    box.append(head);
+    if (c.tools.length) {
+      const t = el("div", "tools");
+      c.tools.forEach((x, i) => { if (i) t.append(" → "); t.append(el("b", x.ok ? "" : "bad", x.tool), ` ${x.ok ? "ok" : words(x.code).toLowerCase()} ${x.ms} ms`); });
+      box.append(t);
+    }
+    if (!c.checked) box.append(el("p", "nothing", c.ended_at ? "Waiting for the checker." : "Call in progress, or its end has not been reported yet."));
+    else if (!c.verdicts.length) box.append(el("p", "nothing", "Nothing was promised on this call, so there was nothing to check."));
+    for (const v of c.verdicts.filter(v => v.verdict !== "repaired")) {
+      const fixed = c.verdicts.find(r => r.verdict === "repaired" && r.kind === v.kind && r.ref === v.ref);
+      const shown = fixed ? "repaired" : v.verdict;
+      const row = el("div", "promise");
+      const a = el("div", "col"); a.append(el("small", "", "SAID"), el("p", "", said(v)));
+      const [text, bad] = found(v);
+      const b = el("div", "col"); b.append(el("small", "", "FOUND"), el("p", bad ? "none" : "", text));
+      const key = c.call_id + v.kind + (v.ref || "") + shown;
+      const stamp = el("span", "stamp " + shown + (!firstPaint && !seenStamps.has(key) ? " fresh" : ""), VERDICT[shown]);
+      seenStamps.add(key);
+      row.append(a, b, stamp, el("p", "why", fixed ? v.reason + " " + fixed.reason : v.reason));
+      box.append(row);
+    }
+    for (const i of c.incidents) {
+      const r = el("div", "repair" + (i.status === "open" ? " open" : ""));
+      const took = i.closed_at ? Math.max(0, (new Date(i.closed_at) - new Date(c.ended_at || i.opened_at)) / 1000) : null;
+      r.append(el("b", "", i.status === "repaired" ? "Repaired" : i.status === "open" ? "Needs a person" : "Handed to a person"), "  " + i.steps.map(s => STEP[s.step] || s.step).join(" → "));
+      if (took != null && i.status === "repaired") r.append(`  ·  ${took.toFixed(0)} s after the call ended`);
+      box.append(r);
+    }
+    return box;
+  }
+  async function feed() {
+    try {
+      const data = await (await fetch("/api/v1/calls?limit=30" + (origin ? "&origin=" + origin : ""))).json();
+      const list = $("feed");
+      if (!data.calls.length) list.replaceChildren(el("p", "empty", "No calls here yet."));
+      else list.replaceChildren(...data.calls.map(entry));
+      firstPaint = false;
+      if (myCall) mine(data.calls.find(c => c.call_id === myCall));
+    } catch { /* keep what is on screen */ }
+  }
+  for (const b of document.querySelectorAll(".filters button")) b.addEventListener("click", () => {
+    origin = b.dataset.origin;
+    document.querySelectorAll(".filters button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    firstPaint = true; feed();
+  });
+
+  // ---- the visitor's own call, step by step
+  function mine(c) {
+    const steps = [];
+    const add = (text, cls = "", right = "") => steps.push([text, cls, right]);
+    if (myFault) add("fault armed: " + words(myFault));
+    if (!c) add(live ? "listening for the first tool call" : "waiting for the call to show up", "wait");
+    else {
+      for (const t of c.tools) add((TOOL[t.tool] || t.tool) + (t.ok ? "" : ", it failed"), t.ok ? "" : "bad", t.ms + " ms");
+      if (live) add("call in progress", "wait");
+      else if (!c.checked) add("call ended, waiting for the checker", "wait");
+      else {
+        if (!c.verdicts.length) add("checker: nothing was promised, nothing to check");
+        for (const v of c.verdicts) add("checker: " + VERDICT[v.verdict].toLowerCase() + ". " + v.reason, NEEDS_REPAIR.includes(v.verdict) ? "bad" : "");
+        if (c.verdicts.some(v => NEEDS_REPAIR.includes(v.verdict)) && !c.incidents.length) add("waiting for the repair workflow", "wait");
+        for (const i of c.incidents) for (const s of i.steps) add("repair: " + (STEP[s.step] || s.step));
+        if (c.incidents.some(i => i.status === "repaired") && !c.verdicts.some(v => v.verdict === "repaired")) add("waiting for the checker to look again", "wait");
+      }
+    }
+    const list = $("mine-steps");
+    steps.forEach(([text, cls, right], i) => {
+      let li = list.children[i];
+      if (!li) { li = el("li"); li.append(el("span", "dot"), el("span"), el("span", "ms")); list.append(li); }
+      li.children[0].className = "dot " + cls; li.children[1].textContent = text; li.children[2].textContent = right;
+    });
+    while (list.children.length > steps.length) list.lastChild.remove();
+  }
+
+  // ---- calling
+  function idle(message) {
+    live = false; button.disabled = false; button.classList.remove("live"); button.textContent = "Call from your browser";
+    if (message !== undefined) status.textContent = message;
+    feed();
+  }
   async function start() {
-    button.disabled = true;
-    status.textContent = "Starting the call…";
+    button.disabled = true; status.textContent = "Starting the call…";
+    myFault = document.querySelector('input[name="fault"]:checked')?.value || "";
     let call;
     try {
-      const r = await fetch("/api/v1/web-call", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenant: "brasswick" }),
-      });
+      const r = await fetch("/api/v1/web-call", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tenant: "brasswick", ...(myFault ? { fault: myFault } : {}) }) });
       call = await r.json();
       if (!r.ok) return idle(call.message || "The call could not be started.");
-    } catch (e) {
-      return idle("The call could not be started. Check your connection and try again.");
-    }
+    } catch { return idle("The call could not be started. Check your connection and try again."); }
     try {
       if (!client) {
         const { RetellWebClient } = await import(SDK);
         client = new RetellWebClient();
         client.on("call_started", () => { status.textContent = "Connected. Say hello."; });
-        client.on("call_ended", () => idle("Call ended."));
+        client.on("call_ended", () => idle("Call ended. The checker is looking at it."));
         client.on("error", () => { client.stopCall(); idle("The call dropped. You can try again."); });
       }
-      await client.startCall({
-        callId: call.call_id, accessToken: call.access_token,
-        transport: call.transport, iceServers: call.ice_servers,
-      });
-      live = true;
-      button.disabled = false;
-      button.classList.add("live");
-      button.textContent = "Hang up";
+      await client.startCall({ callId: call.call_id, accessToken: call.access_token, transport: call.transport, iceServers: call.ice_servers });
+      live = true; myCall = call.call_id; $("mine").hidden = false; $("mine-steps").replaceChildren(); mine(null);
+      button.disabled = false; button.classList.add("live"); button.textContent = "Hang up";
       status.textContent = "Connecting… allow the microphone if your browser asks.";
-    } catch (e) {
-      idle("The call could not connect. Allow the microphone and try again.");
-    }
+    } catch { idle("The call could not connect. Allow the microphone and try again."); }
   }
+  button.addEventListener("click", () => { if (live && client) { client.stopCall(); idle("Call ended. The checker is looking at it."); } else start(); });
 
-  button.addEventListener("click", () => {
-    if (live && client) { client.stopCall(); idle("Call ended."); } else { start(); }
-  });
+  score(); feed();
+  setInterval(() => { if (!document.hidden) { feed(); score(); } }, 3000);
 </script>
 </body>
 </html>

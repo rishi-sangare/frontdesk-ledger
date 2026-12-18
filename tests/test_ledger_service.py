@@ -3,6 +3,7 @@ import os
 
 from conftest import DB_URL, TENANT, connect
 
+os.environ["LEDGER_SWEEP"] = "off"     # tests run the checker by hand
 os.environ["LEDGER_DATABASE_URL"] = DB_URL + "?options=-c%20role%3Dledger_ro"
 
 import pathlib  # noqa: E402

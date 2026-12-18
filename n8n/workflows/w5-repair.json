@@ -1,0 +1,136 @@
+{
+  "id": "fdlW5Repair",
+  "name": "W5 repair",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## W5 repair\nThe checker writes a verdict for every promise made on a call. This workflow picks up the ones that say **broken**, **mismatch** or **unreported action** and puts them right.\n\n- Said booked, nothing there, time still free: book it again and read it back.\n- Said booked, time gone: urgent task for a person to call the customer.\n- Stored at a different time than was said: move it back.\n- Booked, but the caller was told it failed: task for a person to confirm or cancel.\n\nEvery step is written to `incident_events`, which is what the public page shows.",
+        "height": 320,
+        "width": 560,
+        "color": 7
+      },
+      "id": "about",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "content": "Each verdict can open one incident, ever. A second run returns what the first one did.\n\nThe checker then looks at the tables again. A repair only counts once the checker has seen the result itself.",
+        "height": 190,
+        "width": 420,
+        "color": 5
+      },
+      "id": "safe-to-run-twice",
+      "name": "Safe to run twice",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "w5-every",
+      "name": "Every 10 seconds",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -560,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM ops.repair_queue LIMIT 20",
+        "options": {}
+      },
+      "id": "w5-queue",
+      "name": "Verdicts that need repair",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -320,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.repair($1::bigint, $2, $3, $4, $5, $6::jsonb) AS result",
+        "options": {
+          "queryReplacement": "={{ [ $json.verdict_id, $json.call_id, $json.kind, $json.verdict, $json.field ?? null, JSON.stringify($json.stated ?? {}) ] }}"
+        }
+      },
+      "id": "w5-repair",
+      "name": "Repair it",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -80,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 10 seconds": {
+      "main": [
+        [
+          {
+            "node": "Verdicts that need repair",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verdicts that need repair": {
+      "main": [
+        [
+          {
+            "node": "Repair it",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "fdlW10Error",
+    "saveDataSuccessExecution": "none"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

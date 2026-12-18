@@ -23,12 +23,59 @@ clients and no production traffic here.
 | Docker Compose: Caddy, Postgres, n8n, checker service | Runs locally |
 | n8n: signature check (W0) and the tools workflow (W2) | Done, tested over HTTP |
 | Call simulator that signs requests the way Retell does | Done |
-| Browser call button, with per-visitor and per-day limits | Built. Not tried with a real voice call yet |
+| Browser call button, with per-visitor and per-day limits | Done. One real call made so far |
 | Free public address from your own computer (`make tunnel`) | Done, tested from outside |
-| A real voice call | Not yet. Needs a Retell key |
-| n8n: call events, mirror to Google Calendar | Not built yet |
-| Checker (said vs did), repair workflow, public page | Not built yet |
-| Fault injection, release gate, experiment | Not built yet |
+| n8n: call events (W4), stored once, call cost and speed recorded | Done, tested over HTTP |
+| Checker (said vs did) as a separate read-only service | Done, tested |
+| n8n: repair workflow (W5) and error workflow (W10) | Done, tested end to end |
+| Five faults a visitor can arm on their own call | Done, tested end to end |
+| Public page: call button, fault chooser, live ledger | Done |
+| Mirror to Google Calendar and Sheet, owner alerts | Not built yet |
+| Release gate, follow-up and reminder workflows, second company | Not built yet |
+
+So far there has been one real voice call (129 seconds, booked one visit, cost 17.8 cents,
+median time to answer 958 ms as measured by Retell). Everything else on the ledger is
+scripted test traffic, and the page labels it that way. One call is not a benchmark.
+
+## Said versus did
+
+After a call ends, Retell sends its events to n8n (W4). They are verified, stored once, and
+the call row is filled in. A few seconds later the checker, a separate FastAPI service whose
+database role can only read the front desk's tables, lists what was promised on the call and
+looks for each thing:
+
+| Verdict | Meaning |
+|---|---|
+| kept | What was said exists |
+| broken | It was said, and it does not exist |
+| mismatch | It exists, but differs from what was said |
+| unreported action | It exists, and the caller was told it had failed |
+| repaired | It was broken or different, the repair workflow fixed it, and the checker saw the fix |
+| unverifiable | There is nothing to look at to decide |
+
+Promises come from two places: the answers the tools gave the agent, and the fields Retell
+extracts from the conversation afterwards. The second catches an agent that says "you're
+booked" when no tool confirmed it.
+
+The repair workflow (W5) picks up broken, mismatch and unreported verdicts every ten seconds.
+It books again if the time is still free, moves a booking back to the time that was said, or
+opens a task for a person when it cannot fix it. A repair is only counted after the checker
+has looked at the tables again itself.
+
+### Breaking it on purpose
+
+A visitor can arm one fault before calling. The fault travels in the call's signed metadata,
+so it applies to that call only.
+
+| Fault | What happens | What should follow |
+|---|---|---|
+| `lost_booking` | The agent confirms, then the booking disappears | broken, then booked again |
+| `wrong_time` | The agent says one time, a later one is stored | mismatch, then moved back |
+| `lost_reply` | The booking is stored, the answer never reaches the agent | unreported action, task for a person |
+| `tool_down` | The booking tool fails | nothing is promised, a message is taken |
+| `slow_tool` | Booking takes four seconds | kept |
+
+`make sim FAULT=lost_booking` plays any of these without a voice call and prints the verdict.
 
 ## The rule the whole thing is built around
 
@@ -50,7 +97,7 @@ and leaves a message for a person to call back.
 
 ## What the tests show
 
-`make test` runs 62 tests against a real Postgres. Some of them:
+`make test` runs 77 tests against a real Postgres. Some of them:
 
 - Twenty callers ask for the same window at the same moment. There are two crews. Exactly two
   get it, and the other eighteen are each offered two other times in the same answer.
@@ -69,7 +116,7 @@ and leaves a message for a person to call back.
 Removing the constraint makes the twenty-caller test book all twenty. That was checked by
 hand.
 
-`make test-live` runs 14 more against the real n8n workflows over HTTP:
+`make test-live` runs 18 more against the real n8n workflows over HTTP:
 
 - A request with no signature, a malformed one, one signed with another key, one signed with
   an empty key, and one more than five minutes old in either direction are each refused with

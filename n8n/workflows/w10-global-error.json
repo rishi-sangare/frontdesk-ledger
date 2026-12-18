@@ -1,0 +1,77 @@
+{
+  "id": "fdlW10Error",
+  "name": "W10 global-error",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## W10 global-error\nSet as the error workflow on every other workflow. A failure anywhere becomes an incident with the workflow name, the node and the execution id.\n\nNo payloads and no secrets are copied into it.",
+        "height": 200,
+        "width": 480,
+        "color": 7
+      },
+      "id": "about",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -280
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "w10-trigger",
+      "name": "A workflow failed",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.workflow_error($1, $2, $3, $4) AS incident_id",
+        "options": {
+          "queryReplacement": "={{ [ $json.workflow?.name ?? null, $json.execution?.lastNodeExecuted ?? null, $json.execution?.error?.message ?? $json.trigger?.error?.message ?? null, String($json.execution?.id ?? '') ] }}"
+        }
+      },
+      "id": "w10-record",
+      "name": "Open an incident",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -320,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "A workflow failed": {
+      "main": [
+        [
+          {
+            "node": "Open an incident",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
