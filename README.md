@@ -135,7 +135,7 @@ and leaves a message for a person to call back.
 
 ## What the tests show
 
-`make test` runs 104 tests against a real Postgres. Some of them:
+`make test` runs 105 tests against a real Postgres. Some of them:
 
 - Twenty callers ask for the same window at the same moment. There are two crews. Exactly two
   get it, and the other eighteen are each offered two other times in the same answer.

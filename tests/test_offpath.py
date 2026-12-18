@@ -290,3 +290,15 @@ def test_call_event_records_how_fast_the_lead_was_called(off):
     done = {"event": "call_analyzed", "call": c}
     assert off.execute("SELECT ops.on_call_event(%s::jsonb) AS r", (json.dumps(done),)).fetchone()["r"]["start_followup"] is True
     assert off.execute("SELECT ops.on_call_event(%s::jsonb) AS r", (json.dumps(done),)).fetchone()["r"]["start_followup"] is False
+
+
+def test_a_real_call_keeps_its_fault_label_when_the_event_arrives_before_any_tool(off):
+    """Retell sends call_started before the first tool call. The simulator does it the other way round."""
+    meta = {"tenant": TENANT, "origin": "injected", "fault": "lost_booking"}
+    body = {"event": "call_started", "call": {"call_id": "call_real_order", "call_type": "web_call", "metadata": meta,
+                                              "start_timestamp": 1797572000000}}
+    off.execute("SELECT ops.on_call_event(%s::jsonb)", (json.dumps(body),))
+    assert off.execute("SELECT fault, origin FROM ops.calls WHERE call_id = 'call_real_order'").fetchone() == {"fault": "lost_booking", "origin": "injected"}
+    body["call"].update(call_id="call_made_up_fault", metadata={**meta, "fault": "drop_tables"})
+    off.execute("SELECT ops.on_call_event(%s::jsonb)", (json.dumps(body),))
+    assert off.execute("SELECT fault FROM ops.calls WHERE call_id = 'call_made_up_fault'").fetchone()["fault"] is None
