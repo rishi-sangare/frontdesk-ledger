@@ -72,4 +72,16 @@ if grep -q -E '^RETELL_API_KEY=.+' .env && [ -f agent/.deployed.json ]; then
 else
     echo "When the Retell key is in .env, 'make agent-deploy' points the voice agent at this address."
 fi
-wait "$PID"
+# A quick tunnel does not survive the computer sleeping: cloudflared keeps running but the
+# address is gone. Check from outside every 30 seconds and stop after two minutes of silence
+# while the stack itself still answers, so `make host` can open a new address.
+misses=0
+while kill -0 "$PID" 2>/dev/null; do
+    sleep 30
+    if curl -fsS --max-time 10 --doh-url https://1.1.1.1/dns-query "$URL/healthz" >/dev/null 2>&1; then
+        misses=0
+    elif curl -fsS --max-time 5 "http://localhost:$PORT/healthz" >/dev/null 2>&1; then
+        misses=$((misses + 1))
+        [ "$misses" -ge 4 ] && { echo "$(date '+%H:%M') $URL stopped answering (did the computer sleep?)."; exit 75; }
+    fi
+done

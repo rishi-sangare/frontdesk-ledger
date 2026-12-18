@@ -32,8 +32,10 @@ def db():
         c.execute(f"DELETE FROM ops.receipts WHERE outbox_id IN (SELECT id FROM ops.outbox WHERE booking_id IN ({sim}))")
         c.execute(f"DELETE FROM ops.outbox WHERE booking_id IN ({sim})")
         c.execute("DELETE FROM ops.bookings WHERE call_id LIKE 'call_sim_%'")
-        for t in ("booking_attempts", "tool_calls", "tasks", "calls"):
-            c.execute(f"DELETE FROM ops.{t} WHERE call_id LIKE 'call_sim_%'")
+        # incident steps, evidence and verdicts go with their incident or claim
+        for t in ("ops.incidents", "ledger.verdicts", "ledger.claims", "ledger.reconcile_runs", "ops.messages", "ops.sequences",
+                  "ops.call_events", "ops.booking_attempts", "ops.tool_calls", "ops.tasks", "ops.calls"):
+            c.execute(f"DELETE FROM {t} WHERE call_id LIKE 'call_sim_%'")
 
 
 @pytest.fixture()
