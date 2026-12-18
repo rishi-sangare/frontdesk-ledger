@@ -3,13 +3,16 @@
 An open AI front desk for a plumbing company that does not exist, built so that it has to
 prove what it did.
 
+**Live demo you can call from a browser: https://frontdesk-ledger.tail1a319f.ts.net**
+It runs on my own computer, so if it does not answer, the computer is off.
+
 The voice agent (Retell) can only tell a caller "you're booked" by reading a sentence that
 came back from a booking that was written and read back. A separate checker then compares
 what callers were told with what actually exists, a repair workflow fixes what slipped
 through, and a public page shows the evidence.
 
-**Status: work in progress.** Brasswick Plumbing & Heating is a made-up company. There are no
-clients and no production traffic here.
+**Status: a working demo, not a product.** Brasswick Plumbing & Heating and Wrenlow Legal are
+made-up companies. There are no clients and no production traffic here.
 
 ## What works today
 
@@ -19,11 +22,11 @@ clients and no production traffic here.
 | Booking protocol: 8 tools, each returns `{ok, code, say, facts}` | Done, tested |
 | Idempotent retries (the same request twice books once) | Done, tested |
 | Two database roles so the checker cannot change what it checks | Done, tested |
-| Agent prompt, tools and post-call fields as files in `agent/` | Written, dry run only |
+| Agent prompt, tools and post-call fields as files in `agent/`, deployed with `make agent-deploy` | Done, used on real calls |
 | Docker Compose: Caddy, Postgres, n8n, checker service | Runs locally |
 | n8n: signature check (W0) and the tools workflow (W2) | Done, tested over HTTP |
 | Call simulator that signs requests the way Retell does | Done |
-| Browser call button, with per-visitor and per-day limits | Done. One real call made so far |
+| Browser call button, with per-visitor and per-day limits | Done, four real calls made so far |
 | Free public address from your own computer: fixed (`make funnel`) or throwaway (`make tunnel`) | Done, gate passes through both |
 | n8n: call events (W4), stored once, call cost and speed recorded | Done, tested over HTTP |
 | Checker (said vs did) as a separate read-only service | Done, tested |
@@ -35,13 +38,16 @@ clients and no production traffic here.
 | Owner messages (W11): call summaries, "needs a person", daily digest | Queue done and tested. Telegram delivery not tried: no bot connected yet |
 | Follow-up sequence with waits and stop conditions (W6) | Done, run live with short waits. Messages are held, never sent |
 | Reminders and daily digest (W7) | Done, tested |
-| "Call me back" form that rings the browser (W8) | Form and lead storage tested. Not tried with a real voice call yet |
-| Second company: a law-firm intake desk on the same workflows | Agent deployed, bookings tested. Not tried with a real voice call yet |
+| "Call me back" form that rings the browser (W8) | Done. One real call: rang 3.3 seconds after the form |
+| Second company: a law-firm intake desk on the same workflows | Done. One real call, booked and checked |
 | Release gate (`make gate`): every scripted call and fault must end as expected | Done, 9 of 9 |
 
-So far there has been one real voice call (129 seconds, booked one visit, cost 17.8 cents,
-median time to answer 958 ms as measured by Retell). Everything else on the ledger is
-scripted test traffic, and the page labels it that way. One call is not a benchmark.
+So far there have been four real voice calls, all made by me: a clean booking, one with the
+"lose my booking" fault armed (marked broken, then repaired 15 seconds after the call ended),
+one call-back, and one to the law firm. They ran about two minutes and about 17 cents each,
+with a median time to answer of about 1 second as measured by Retell. Everything else on the
+ledger is scripted test traffic, and the page labels it that way. Four calls are not a
+benchmark.
 
 ## Said versus did
 
@@ -255,3 +261,7 @@ repair and the evidence together.
 - Postgres is the booking source of truth. Google Calendar will be a mirror, not the source.
 - One small server, no high availability.
 - The agent deploy script has only been dry-run so far. It has not been run against Retell.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
