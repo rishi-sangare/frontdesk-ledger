@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Give the stack running on this computer a public HTTPS address, for free.
+# Uses a Cloudflare quick tunnel: no account, no card, no domain.
+#
+#     make up        (once)
+#     make tunnel    (leave it running; Ctrl-C closes the public address)
+#
+# The address is new every time this starts. The script writes it into .env and
+# restarts n8n so webhook links match. After that, `make agent-deploy` points the
+# voice agent at the new address.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+command -v cloudflared >/dev/null 2>&1 || { echo "cloudflared is not installed. Install it with: brew install cloudflared"; exit 1; }
+[ -f .env ] || { echo "No .env here. Copy .env.example to .env first."; exit 1; }
+
+PORT="$(grep -E '^HTTP_PORT=' .env | tail -1 | cut -d= -f2)"
+PORT="${PORT:-8080}"
+curl -fsS --max-time 5 "http://localhost:$PORT/healthz" >/dev/null 2>&1 \
+    || { echo "Nothing is answering on http://localhost:$PORT. Run 'make up' first."; exit 1; }
+
+LOG="$(mktemp)"
+cloudflared tunnel --no-autoupdate --url "http://localhost:$PORT" >"$LOG" 2>&1 &
+PID=$!
+trap 'kill "$PID" 2>/dev/null || true; rm -f "$LOG"; echo; echo "Tunnel closed. The public address no longer works."' EXIT
+# On a Mac, stop the computer going to sleep for as long as the tunnel is open.
+if command -v caffeinate >/dev/null 2>&1; then caffeinate -i -w "$PID" & fi
+
+URL=""
+for _ in $(seq 1 60); do
+    URL="$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$LOG" | head -1 || true)"
+    [ -n "$URL" ] && break
+    kill -0 "$PID" 2>/dev/null || { echo "cloudflared stopped:"; cat "$LOG"; exit 1; }
+    sleep 1
+done
+[ -n "$URL" ] || { echo "No tunnel address after 60 seconds:"; cat "$LOG"; exit 1; }
+HOST="${URL#https://}"
+
+set_env() {   # replace the line if the key exists, otherwise add it
+    if grep -q -E "^$1=" .env; then
+        sed -i.bak -E "s|^$1=.*|$1=$2|" .env && rm -f .env.bak
+    else
+        echo "$1=$2" >> .env
+    fi
+}
+set_env WEBHOOK_BASE_URL "$URL"
+set_env PUBLIC_HOST "$HOST"
+set_env PUBLIC_PROTOCOL https
+docker compose up -d n8n >/dev/null 2>&1
+
+# A new address takes a few seconds to start resolving.
+ok=""
+for _ in $(seq 1 30); do
+    if curl -fsS --max-time 8 "$URL/healthz" >/dev/null 2>&1; then ok=1; break; fi
+    sleep 2
+done
+
+echo
+echo "Public address:  $URL"
+if [ -n "$ok" ]; then
+    echo "Checked from outside: $URL/healthz answers."
+else
+    echo "The address did not answer yet. Give it a minute, then open $URL/healthz"
+fi
+echo "It works while this window stays open and this computer is on (lid open, plugged in)."
+echo "Next: 'make agent-deploy' points the voice agent at this address."
+wait "$PID"

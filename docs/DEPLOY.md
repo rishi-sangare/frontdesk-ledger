@@ -1,7 +1,50 @@
-# Deploying on a free server (Oracle Cloud Always Free)
+# Running it where the world can reach it
 
-The code lives on GitHub. The parts that have to be running all the time (Postgres, n8n, the
-checker, Caddy) need one small server. Oracle's Always Free tier gives one at no cost.
+Two ways. Both cost nothing.
+
+| | Needs | Address | Stays up when |
+|---|---|---|---|
+| **A. Your own computer + free tunnel** | nothing: no account, no card, no domain | new one each start | the computer is on and the tunnel is open |
+| **B. Oracle Cloud Always Free server** | a credit card and phone number at sign-up | fixed | always |
+
+## A. Your own computer + free tunnel (no card)
+
+```bash
+make up
+make tunnel
+```
+
+`make tunnel` opens a Cloudflare quick tunnel to the stack, prints a public `https://` address,
+writes it into `.env`, restarts n8n so webhook links match, and checks the address from
+outside. Leave it running. Ctrl-C closes the address. Then `make agent-deploy` points the
+voice agent at it.
+
+Only the public paths are reachable through it (`/webhook/*`, `/api/*`, `/healthz`, the
+page). The n8n editor is not.
+
+Limits, from [Cloudflare's page on quick tunnels](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/), read 18 Dec 2026:
+
+- "Quick Tunnels are for testing and development." No uptime guarantee.
+- The address changes every time the tunnel starts.
+- Up to 200 requests in flight at once. More get a 429.
+- No Server-Sent Events.
+
+Checked on 18 Dec 2026 from a Mac: `/healthz`, `/api/v1/summary` and the page answered
+through the public address; n8n editor paths returned 404.
+
+Other free hosts looked at on the same day, from their own docs:
+
+| Host | Why not |
+|---|---|
+| Hugging Face Spaces | Docker Spaces now need a paid plan |
+| Render free | Sleeps after 15 minutes idle, about a minute to wake. A live call cannot wait that long. Free Postgres expires after 30 days |
+| ngrok free | Works, no card, one fixed address. Needs an account. 1 GB and 20,000 requests a month, and a warning page in front of browser visits |
+
+## B. Oracle Cloud Always Free server
+
+The parts that have to be running all the time (Postgres, n8n, the checker, Caddy) can also
+live on one small server. Oracle's Always Free tier gives one at no cost, but sign-up asks for
+a credit card.
 
 Facts below were read from Oracle's documentation on 18 Dec 2026. Recheck them if this is
 much later.
