@@ -26,8 +26,10 @@ def test_unsigned_event_is_refused():
 def test_event_is_stored_once_even_when_retried():
     call = Call(BASE)
     call.tool("check_service_area", {"zip": "43215"}, quiet=True)
-    assert call.event("call_ended", {"duration_ms": 1000}) == (200, {"stored": True, "duplicate": False})
-    assert call.event("call_ended", {"duration_ms": 1000}) == (200, {"stored": False, "duplicate": True})
+    first, again = call.event("call_ended", {"duration_ms": 1000}), call.event("call_ended", {"duration_ms": 1000})
+    assert (first[0], first[1]["stored"], first[1]["duplicate"]) == (200, True, False)
+    assert (again[0], again[1]["stored"], again[1]["duplicate"]) == (200, False, True)
+    assert first[1]["start_followup"] is False                        # only the analysis event starts one
 
 
 def test_event_cannot_change_a_call_it_was_not_signed_for():
