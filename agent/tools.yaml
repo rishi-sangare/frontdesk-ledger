@@ -2,10 +2,12 @@
 # function (db/migrations/002_functions.sql) and returns { ok, code, say, facts }.
 # The tenant and the call id are not arguments: n8n reads them from the signed request.
 
+# Lookups answer in well under a second, so the agent does not fill the gap with "one moment".
+# The tools that change something keep the filler line (speak_during_execution: true below).
 defaults:
   method: POST
   timeout_ms: 8000
-  speak_during_execution: true
+  speak_during_execution: false
   speak_after_execution: true
   execution_message_type: static_text
   execution_message_description: One moment while I check that.
@@ -28,6 +30,7 @@ tools:
     required: []
 
   - name: book_visit
+    speak_during_execution: true
     description: >-
       Book a visit in a window the caller chose. Only call this after get_open_slots, with a
       slot_id it returned.
@@ -49,6 +52,7 @@ tools:
     required: [phone]
 
   - name: reschedule_visit
+    speak_during_execution: true
     description: Move an existing visit to another open window.
     max_retry: 1
     parameters:
@@ -58,6 +62,7 @@ tools:
     required: [ref, phone, slot_id]
 
   - name: cancel_visit
+    speak_during_execution: true
     description: Cancel an existing visit. Only call this after the caller has confirmed they want to cancel.
     max_retry: 1
     parameters:
@@ -66,6 +71,7 @@ tools:
     required: [ref, phone]
 
   - name: page_on_call
+    speak_during_execution: true
     description: Page the on-call technician for an emergency. They call the customer back.
     max_retry: 1
     parameters:
@@ -73,6 +79,7 @@ tools:
     required: [summary]
 
   - name: take_message
+    speak_during_execution: true
     description: >-
       Leave a message for the office to call the customer back. Use it when you cannot help,
       when the caller asks for a person, or when another tool failed.
