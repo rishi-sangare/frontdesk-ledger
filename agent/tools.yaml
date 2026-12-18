@@ -1,0 +1,82 @@
+# The tools the voice agent can call. Each one is an n8n webhook that ends in one SQL
+# function (db/migrations/002_functions.sql) and returns { ok, code, say, facts }.
+# The tenant and the call id are not arguments: n8n reads them from the signed request.
+
+defaults:
+  method: POST
+  timeout_ms: 8000
+  speak_during_execution: true
+  speak_after_execution: true
+  execution_message_type: static_text
+  execution_message_description: One moment while I check that.
+  max_retry: 0
+
+tools:
+  - name: check_service_area
+    description: Check whether the company covers a ZIP code. Call this before offering any time.
+    parameters:
+      zip: { type: string, description: "Five digit ZIP code of the address, digits only." }
+    required: [zip]
+
+  - name: get_open_slots
+    description: >-
+      Get open arrival windows. Call this before offering times, and again if the caller
+      wants a different day.
+    parameters:
+      job_type: { type: string, description: "leak, water_heater, drain, hvac, maintenance or general." }
+      day_hint: { type: string, description: "The day the caller asked for as YYYY-MM-DD. Leave out for the soonest times." }
+    required: []
+
+  - name: book_visit
+    description: >-
+      Book a visit in a window the caller chose. Only call this after get_open_slots, with a
+      slot_id it returned.
+    max_retry: 1          # safe: the same call and slot always give the same answer
+    parameters:
+      slot_id: { type: string, description: "The slot_id of the chosen window, exactly as returned by get_open_slots." }
+      name: { type: string, description: "Caller's name." }
+      phone: { type: string, description: "Best phone number with area code, digits only." }
+      address: { type: string, description: "Street address for the visit." }
+      zip: { type: string, description: "Five digit ZIP code of the address." }
+      issue: { type: string, description: "The problem in one sentence, in the caller's words." }
+      job_type: { type: string, description: "leak, water_heater, drain, hvac, maintenance or general." }
+    required: [slot_id, name, phone, address, zip, issue]
+
+  - name: find_booking
+    description: Look up upcoming visits booked under a phone number.
+    parameters:
+      phone: { type: string, description: "Phone number the visit was booked under, with area code, digits only." }
+    required: [phone]
+
+  - name: reschedule_visit
+    description: Move an existing visit to another open window.
+    max_retry: 1
+    parameters:
+      ref: { type: string, description: "Booking reference, for example BW1042." }
+      phone: { type: string, description: "Phone number the visit was booked under." }
+      slot_id: { type: string, description: "The slot_id of the new window, exactly as returned by get_open_slots." }
+    required: [ref, phone, slot_id]
+
+  - name: cancel_visit
+    description: Cancel an existing visit. Only call this after the caller has confirmed they want to cancel.
+    max_retry: 1
+    parameters:
+      ref: { type: string, description: "Booking reference, for example BW1042." }
+      phone: { type: string, description: "Phone number the visit was booked under." }
+    required: [ref, phone]
+
+  - name: page_on_call
+    description: Page the on-call technician for an emergency. They call the customer back.
+    max_retry: 1
+    parameters:
+      summary: { type: string, description: "One sentence: what is happening, the address and the phone number." }
+    required: [summary]
+
+  - name: take_message
+    description: >-
+      Leave a message for the office to call the customer back. Use it when you cannot help,
+      when the caller asks for a person, or when another tool failed.
+    max_retry: 1
+    parameters:
+      summary: { type: string, description: "One or two sentences: what they need and the phone number to call." }
+    required: [summary]

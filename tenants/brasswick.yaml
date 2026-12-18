@@ -1,0 +1,60 @@
+# Brasswick Plumbing & Heating is a made-up company. It has no customers and no staff.
+# Everything the voice agent knows about the company comes from this file.
+id: brasswick
+name: Brasswick Plumbing & Heating
+demo_notice: >-
+  This is a demo line for a company that does not exist. The call is transcribed.
+  Please don't share real personal details.
+timezone: America/New_York
+ref_prefix: BW
+chaos: true            # fault injection is allowed for this tenant
+
+hours:                 # local opening hours; a missing day is closed
+  mon: ["08:00", "18:00"]
+  tue: ["08:00", "18:00"]
+  wed: ["08:00", "18:00"]
+  thu: ["08:00", "18:00"]
+  fri: ["08:00", "18:00"]
+  sat: ["08:00", "14:00"]
+
+window_minutes: 120    # customers get a two-hour arrival window
+lead_minutes: 120      # nothing is booked less than two hours ahead
+horizon_days: 14
+
+crews:
+  - { id: crew-a, name: Crew A }
+  - { id: crew-b, name: Crew B }
+
+# Columbus, Ohio ZIP codes. A caller from anywhere else is told the area isn't covered.
+service_zips: ["43201", "43202", "43204", "43205", "43206", "43209", "43212", "43214", "43215", "43221"]
+service_area_summary: central Columbus, Ohio and nearby neighbourhoods
+
+services:
+  - leaks and burst pipes
+  - water heaters
+  - clogged drains
+  - furnace or AC not working
+  - yearly maintenance
+
+# The only prices the agent may say. Anything else is "quoted on site after the diagnostic".
+prices:
+  - { item: diagnostic visit, amount: 89, note: waived if you go ahead with the repair }
+  - { item: drain clearing, amount: 149, note: starting price for a single drain }
+  - { item: water heater flush, amount: 129 }
+
+callback_minutes: { normal: 120, urgent: 15 }
+
+on_call:
+  policy: page          # page a human and promise a call-back; no live transfer on the public line
+  escalate_after_minutes: 10
+
+emergencies:
+  gas_smell: >-
+    If you smell gas, leave the building now and call your gas company or 911 from outside.
+    I can't book a visit for a gas smell.
+
+limits:
+  calls_per_caller_per_day: 3
+  calls_per_day: 60
+  daily_budget_usd: 5
+  max_call_seconds: 240

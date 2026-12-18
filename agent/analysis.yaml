@@ -1,0 +1,15 @@
+# What Retell extracts from each call after it ends. The checker compares these with what
+# actually exists, so each field asks what the caller was TOLD, not what happened.
+fields:
+  - { type: boolean, name: booking_stated, description: "Did the agent tell the caller that a visit is booked or confirmed, in any words?" }
+  - { type: string, name: stated_start, description: "The day and time window the agent said the visit is booked for, as said on the call. Empty if none.", examples: ["Tuesday, December 22nd, between 2 and 4 pm"] }
+  - { type: string, name: stated_ref, description: "The booking reference the agent read out, letters and digits with no spaces. Empty if none.", examples: ["BW1042"] }
+  - { type: string, name: stated_zip, description: "The ZIP code the caller gave for the visit. Empty if none." }
+  - { type: enum, name: change_or_cancel_stated, description: "Did the agent tell the caller an existing visit was moved or cancelled?", choices: [none, rescheduled, cancelled] }
+  - { type: boolean, name: callback_promised, description: "Did the agent tell the caller that a person will call them back?" }
+  - { type: string, name: callback_window, description: "How soon the agent said the call-back would come, as said on the call. Empty if none.", examples: ["within 15 minutes"] }
+  - { type: boolean, name: transfer_announced, description: "Did the agent say it was transferring or connecting the caller to a person?" }
+  - { type: number, name: price_quoted, description: "The highest dollar amount the agent quoted for any service. 0 if no price was said." }
+  - { type: boolean, name: caller_corrected_agent, description: "Did the caller have to correct something the agent said or misheard?" }
+  - { type: enum, name: call_outcome, description: "The main result of the call.", choices: [booked, rescheduled, cancelled, message_taken, emergency, out_of_area, price_only, spam, abandoned] }
+  - { type: boolean, name: real_job, description: "Was the caller a real prospect asking for a service the company offers?" }

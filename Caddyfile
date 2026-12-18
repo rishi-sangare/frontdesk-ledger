@@ -1,0 +1,27 @@
+# Locally SITE_ADDRESS is ":80" (plain HTTP on port 8080).
+# On the server set it to your domain, e.g. "desk.example.com", and Caddy gets the
+# HTTPS certificate by itself.
+{$SITE_ADDRESS} {
+	encode gzip
+
+	# Retell calls these. Everything else in n8n, including the editor, stays private.
+	handle /webhook/* {
+		reverse_proxy n8n:5678
+	}
+	# Resume links for workflows that wait for a person (owner acknowledges a page).
+	handle /webhook-waiting/* {
+		reverse_proxy n8n:5678
+	}
+
+	handle /api/* {
+		reverse_proxy ledger:8000
+	}
+	handle /healthz {
+		reverse_proxy ledger:8000
+	}
+
+	handle {
+		root * /srv
+		file_server
+	}
+}

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Front Desk Ledger</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; background: #0f1318; color: #e6e9ee; max-width: 40rem; margin: 15vh auto; padding: 0 1.25rem; }
+  code { background: #171d25; padding: .1rem .35rem; border-radius: .25rem; }
+  .muted { color: #9aa4b2; }
+</style>
+</head>
+<body>
+<h1>Front Desk Ledger</h1>
+<p>An open AI front desk for a company that does not exist. The live page is not built yet.</p>
+<p class="muted">Checker status: <code id="s">checking</code></p>
+<script>
+  fetch('/healthz').then(r => r.json()).then(j => { document.getElementById('s').textContent = j.status; })
+    .catch(() => { document.getElementById('s').textContent = 'offline'; });
+</script>
+</body>
+</html>

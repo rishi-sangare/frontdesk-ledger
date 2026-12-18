@@ -1,0 +1,105 @@
+"""The agent files, the tenant file and the database functions have to agree with each other."""
+import pathlib
+import re
+import sys
+
+import yaml
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import deploy_agent  # noqa: E402
+import tenant_vars  # noqa: E402
+
+# Variables Retell fills in by itself.
+SYSTEM_VARS = {"current_time", "current_calendar", "call_id", "user_number", "agent_number", "direction"}
+# Arguments n8n adds from the signed request, so the model never supplies them.
+SERVER_SIDE = {"p_tenant", "p_call_id", "p_now", "p_build_hash", "p_limit", "p_kind", "p_urgency"}
+
+PROMPT = (ROOT / "agent" / "prompt.md").read_text()
+BUILT = deploy_agent.build("https://desk.example.test")
+TOOLS = {t["name"]: t for t in BUILT["llm"]["general_tools"]}
+SQL = (ROOT / "db" / "migrations" / "002_functions.sql").read_text()
+
+
+def sql_args(function: str) -> set:
+    sig = re.search(rf"CREATE FUNCTION ops\.{function}\((.*?)\)\s*RETURNS", SQL, re.S).group(1)
+    return set(re.findall(r"\b(p_[a-z_]+)\b", sig))
+
+
+def test_every_prompt_variable_is_supplied():
+    used = set(re.findall(r"\{\{\s*([a-z_]+)\s*\}\}", PROMPT + BUILT["llm"]["begin_message"]))
+    supplied = set(BUILT["llm"]["default_dynamic_variables"]) | SYSTEM_VARS
+    assert used - supplied == set()
+
+
+def test_dynamic_variables_are_all_strings():
+    for k, v in BUILT["llm"]["default_dynamic_variables"].items():
+        assert isinstance(v, str) and v.strip(), k
+
+
+def test_tenant_facts_read_naturally():
+    v = tenant_vars.dynamic_variables(tenant_vars.load(ROOT / "tenants" / "brasswick.yaml"))
+    assert v["hours_summary"] == "Monday to Friday 8 am to 6 pm, Saturday 8 am to 2 pm, closed Sunday"
+    assert v["price_list"].startswith("diagnostic visit $89 (waived if you go ahead with the repair); ")
+    assert v["system_timezone"] == "America/New_York"
+
+
+def test_prompt_and_tools_name_the_same_tools():
+    in_prompt = set(re.findall(r"`([a-z_]+)`", PROMPT)) - {"say", "ok", "slot_id"}
+    custom = {n for n, t in TOOLS.items() if t["type"] == "custom"}
+    assert in_prompt == custom
+
+
+def test_each_tool_matches_its_database_function():
+    mapping = {
+        "check_service_area": "check_service_area", "get_open_slots": "get_open_slots",
+        "book_visit": "book_visit", "find_booking": "find_booking",
+        "reschedule_visit": "reschedule_visit", "cancel_visit": "cancel_visit",
+        "page_on_call": "create_callback", "take_message": "create_callback",
+    }
+    assert set(mapping) == {n for n, t in TOOLS.items() if t["type"] == "custom"}
+    for tool, function in mapping.items():
+        params = {"p_" + p for p in TOOLS[tool]["parameters"]["properties"]}
+        if tool == "get_open_slots":
+            params.discard("p_job_type")        # logged with the tool call, not used to pick slots
+        assert params <= sql_args(function), (tool, params - sql_args(function))
+        assert sql_args(function) - params <= SERVER_SIDE, (tool, sql_args(function) - params)
+
+
+def test_tools_are_shaped_the_way_retell_expects():
+    for name, t in TOOLS.items():
+        assert re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name)
+        if t["type"] != "custom":
+            continue
+        assert t["url"] == f"https://desk.example.test/webhook/retell/tool/{name}"
+        assert t["parameters"]["type"] == "object"
+        assert set(t["parameters"]["required"]) <= set(t["parameters"]["properties"])
+        assert 1000 <= t["timeout_ms"] <= 600000 and 0 <= t["max_retry"] <= 5
+
+
+def test_only_idempotent_tools_are_retried():
+    retried = {n for n, t in TOOLS.items() if t.get("max_retry", 0) > 0}
+    assert retried == {"book_visit", "reschedule_visit", "cancel_visit", "page_on_call", "take_message"}
+
+
+def test_post_call_fields_are_valid():
+    fields = BUILT["agent"]["post_call_analysis_data"]
+    assert len({f["name"] for f in fields}) == len(fields)
+    for f in fields:
+        assert f["type"] in ("string", "enum", "boolean", "number") and f["description"]
+        if f["type"] == "enum":
+            assert len(f["choices"]) >= 2
+
+
+def test_public_line_limits():
+    a = BUILT["agent"]
+    assert 60000 <= a["max_call_duration_ms"] <= 240000
+    assert a["end_call_after_silence_ms"] >= 10000
+    tenant = yaml.safe_load((ROOT / "tenants" / "brasswick.yaml").read_text())
+    assert a["max_call_duration_ms"] == tenant["limits"]["max_call_seconds"] * 1000
+
+
+def test_no_secrets_in_the_payload():
+    text = str(BUILT)
+    assert "RETELL_API_KEY" not in text and "Bearer" not in text

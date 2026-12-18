@@ -1,0 +1,18 @@
+# Agent settings that are not the prompt. Change the model or voice here, then run
+#   make agent-dry     (shows what would be sent)
+#   make agent-deploy  (sends it to Retell)
+agent_name: Front Desk Ledger (demo)
+language: en-US
+voice_id: retell-Cimo
+model:
+  type: cascading
+  primary: { model: gpt-4.1-mini }
+  temperature: 0
+start_speaker: agent
+begin_message: "Thanks for calling {{company_name}}. {{demo_notice}} How can I help?"
+max_call_duration_ms: 240000        # 4 minutes on the public line
+end_call_after_silence_ms: 20000
+data_storage_setting: everything_except_pii
+post_call_analysis_model: gpt-4.1-mini
+webhook_events: [call_started, call_ended, call_analyzed, transfer_started, transfer_bridged, transfer_cancelled, transfer_ended]
+default_tenant: brasswick           # used for the agent's fallback variables if the inbound gate is down
