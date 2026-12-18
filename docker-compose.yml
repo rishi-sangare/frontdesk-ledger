@@ -105,7 +105,23 @@ services:
       - caddy_data:/data
       - caddy_config:/config
 
+  # A fixed public https address, free, through Tailscale Funnel. Only started by `make funnel`.
+  # It shares Caddy's network, so "localhost:80" inside it is Caddy. Runs without root and
+  # without installing anything on the computer. Its login is kept in the ts_state volume.
+  tailscale:
+    image: tailscale/tailscale:stable
+    profiles: ["funnel"]
+    restart: unless-stopped
+    network_mode: "service:caddy"
+    depends_on: [caddy]
+    # The daemon is started directly. The image's own start script gives up after a minute
+    # when nobody has signed in yet, restarts, and the sign-in link changes each time.
+    entrypoint: ["tailscaled", "--tun=userspace-networking", "--statedir=/var/lib/tailscale"]
+    volumes:
+      - ts_state:/var/lib/tailscale
+
 volumes:
+  ts_state:
   pgdata:
   n8n_data:
   caddy_data:

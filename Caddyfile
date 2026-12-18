@@ -1,6 +1,15 @@
 # Locally SITE_ADDRESS is ":80" (plain HTTP on port 8080).
 # On the server set it to your domain, e.g. "desk.example.com", and Caddy gets the
 # HTTPS certificate by itself.
+# The Tailscale container shares this container's network, so requests from the fixed public
+# address arrive from 127.0.0.1 with the visitor's address in X-Forwarded-For. Trust that
+# header from there and nowhere else, or every visitor would look like the same one.
+{
+	servers {
+		trusted_proxies static 127.0.0.1/32
+	}
+}
+
 {$SITE_ADDRESS} {
 	encode gzip
 

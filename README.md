@@ -24,7 +24,7 @@ clients and no production traffic here.
 | n8n: signature check (W0) and the tools workflow (W2) | Done, tested over HTTP |
 | Call simulator that signs requests the way Retell does | Done |
 | Browser call button, with per-visitor and per-day limits | Done. One real call made so far |
-| Free public address from your own computer (`make tunnel`) | Done, tested from outside |
+| Free public address from your own computer: fixed (`make funnel`) or throwaway (`make tunnel`) | Done, gate passes through both |
 | n8n: call events (W4), stored once, call cost and speed recorded | Done, tested over HTTP |
 | Checker (said vs did) as a separate read-only service | Done, tested |
 | n8n: repair workflow (W5) and error workflow (W10) | Done, tested end to end |
@@ -210,8 +210,17 @@ make sim                  # play a scripted call against them
 make test-live
 ```
 
-Then open http://localhost:8080. To reach it from outside, `make tunnel` gives a free public
-address with no account ([docs/DEPLOY.md](docs/DEPLOY.md)).
+Then open http://localhost:8080. To reach it from outside, from your own computer, for free:
+
+| Command | Address | Needs |
+|---|---|---|
+| `make funnel` | Fixed: `https://<name>.<tailnet>.ts.net`, same after every restart | A free Tailscale account. Two links to click the first time. Nothing to install: Tailscale runs in a container next to Caddy |
+| `make host` | Changes each time. Opens a new one by itself after the computer sleeps | `cloudflared`, no account |
+| `make tunnel` | Changes each time | `cloudflared`, no account |
+
+Each of them writes the address into `.env`, restarts n8n so webhook links match, and points
+the voice agents at it. The computer has to stay awake. A server is described in
+[docs/DEPLOY.md](docs/DEPLOY.md).
 
 Only `/webhook/*`, `/api/*` and the page are reachable through Caddy. The n8n editor listens
 on localhost only.

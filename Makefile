@@ -1,7 +1,7 @@
 PY = uv run -q --python 3.12 --with pytest --with 'psycopg[binary,pool]' --with pyyaml --with fastapi --with httpx
 TEST_DB = postgresql://postgres:test@127.0.0.1:55432/fdl_test
 
-.PHONY: backfill up down logs migrate tenant workflows sim test test-db test-live agent-dry agent-deploy ship tunnel
+.PHONY: backfill up down logs migrate tenant workflows sim test test-db test-live agent-dry agent-deploy ship tunnel host funnel gate
 
 up:            ## start everything
 	docker compose up -d --build
@@ -51,6 +51,9 @@ agent-deploy:  ## create or update the Retell agent (needs RETELL_API_KEY and WE
 ship:          ## copy the project to the server: make ship HOST=ubuntu@1.2.3.4 [KEY=~/.ssh/frontdesk_oracle]
 	@test -n "$(HOST)" || (echo "usage: make ship HOST=ubuntu@<server ip>"; exit 1)
 	rsync -az --delete -e "ssh $(if $(KEY),-i $(KEY),)" --exclude .git --exclude .env --exclude '.env.*' --exclude __pycache__ --exclude .pytest_cache --exclude agent/.deployed.json ./ $(HOST):frontdesk-ledger/
+
+funnel:        ## fixed public https address through Tailscale Funnel (free account, no card, nothing to install)
+	@./scripts/funnel.sh
 
 host:          ## like `make tunnel`, and opens a new address by itself after the computer sleeps
 	@./scripts/host.sh
