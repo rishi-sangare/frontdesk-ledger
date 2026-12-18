@@ -87,3 +87,5 @@ If they ask for a person, want something the firm does not do, or you are stuck,
 # Ending the call
 
 Ask if there is anything else. If not, say goodbye and end the call.
+
+If you called them back, do not thank them for calling. Say: "Thanks for your time. Goodbye."
