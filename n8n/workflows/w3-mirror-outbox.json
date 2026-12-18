@@ -1,0 +1,252 @@
+{
+  "id": "fdlW3Mirror",
+  "name": "W3 mirror-outbox",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## W3 mirror-outbox\nBookings live in Postgres. This copies them to a calendar and a sheet that people can look at.\n\nIt is **off the call path** on purpose: when Google is slow or a token expires, the mirror falls behind and the phone line does not notice.\n\nEvery booking change queues two rows (calendar, sheet) in the same transaction as the booking. This workflow takes rows that are due, sends each one, and records what the mirror **read back**.",
+        "height": 300,
+        "width": 560,
+        "color": 7
+      },
+      "id": "about",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "content": "A row is leased before the request is made, so a crash here means a retry later, not a lost row.\n\nBackoff doubles from 30 seconds. After five failures the row is marked dead and an incident is opened. The booking itself is never touched.",
+        "height": 200,
+        "width": 440,
+        "color": 5
+      },
+      "id": "leased,-retried,-then-dead",
+      "name": "Leased, retried, then dead",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        300,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "w3-every",
+      "name": "Every 30 seconds",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -580,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT outbox_id, url, payload FROM ops.outbox_claim(10)",
+        "options": {}
+      },
+      "id": "w3-claim",
+      "name": "Take rows that are due",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -360,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "w3-any-c",
+              "leftValue": "={{ !!$json.outbox_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "w3-any",
+      "name": "Anything due?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -140,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "w3-send",
+      "name": "Send to the mirror",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        100,
+        40
+      ],
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "fdlMirror",
+          "name": "Mirror secret"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.outbox_result($1::bigint, $2::boolean, $3, $4::jsonb, $5) AS result",
+        "options": {
+          "queryReplacement": "={{ [ $('Anything due?').item.json.outbox_id, $json.ok === true, $json.external_id ?? null, JSON.stringify($json.readback ?? {}), $json.ok === true ? null : String($json.error ?? 'the mirror said no') ] }}"
+        }
+      },
+      "id": "w3-ok",
+      "name": "Record what it read back",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        360,
+        -40
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.outbox_result($1::bigint, false, NULL, '{}'::jsonb, $2) AS result",
+        "options": {
+          "queryReplacement": "={{ [ $('Anything due?').item.json.outbox_id, String($json.error?.message ?? $json.message ?? 'request failed').slice(0, 300) ] }}"
+        }
+      },
+      "id": "w3-fail",
+      "name": "Record the failure",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        360,
+        180
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 30 seconds": {
+      "main": [
+        [
+          {
+            "node": "Take rows that are due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Take rows that are due": {
+      "main": [
+        [
+          {
+            "node": "Anything due?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything due?": {
+      "main": [
+        [
+          {
+            "node": "Send to the mirror",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Send to the mirror": {
+      "main": [
+        [
+          {
+            "node": "Record what it read back",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record the failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "fdlW10Error",
+    "saveDataSuccessExecution": "none"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

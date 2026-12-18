@@ -1,0 +1,64 @@
+# Wrenlow Legal is a made-up law firm. It has no clients and no lawyers.
+# Same workflows and the same database functions as the plumbing company. Only this file,
+# the script in agent/prompt.wrenlow.md and the voice are different.
+id: wrenlow
+name: Wrenlow Legal
+demo_notice: >-
+  This is a demo line for a law firm that does not exist. The call is transcribed.
+  Please don't share real personal details, and nothing said here is legal advice.
+timezone: America/New_York
+ref_prefix: WL
+chaos: true
+
+page_hint: >-
+  Say you have a problem with your landlord and want to talk to a lawyer. Use ZIP 43215.
+  It will book a consultation, and it will not give legal advice.
+
+hours:
+  mon: ["09:00", "17:00"]
+  tue: ["09:00", "17:00"]
+  wed: ["09:00", "17:00"]
+  thu: ["09:00", "17:00"]
+  fri: ["09:00", "17:00"]
+
+window_minutes: 60     # a consultation is an hour
+lead_minutes: 120
+horizon_days: 14
+
+crews:                 # the people who can take a consultation
+  - { id: attorney-a, name: Attorney A }
+  - { id: attorney-b, name: Attorney B }
+
+# The firm only takes clients who live in these Franklin County ZIP codes.
+service_zips: ["43201", "43202", "43204", "43205", "43206", "43209", "43212", "43214", "43215", "43221"]
+service_area_summary: people who live in Franklin County, Ohio
+
+services:
+  - a landlord or tenant problem
+  - a will or an estate
+  - starting a small business
+  - a contract to review
+
+prices:
+  - { item: first consultation of one hour, amount: 95, note: taken off your bill if you hire the firm }
+
+callback_minutes: { normal: 120, urgent: 15 }
+
+on_call:
+  policy: page
+  escalate_after_minutes: 10
+
+emergencies:
+  urgent: >-
+    If you are in danger right now, hang up and call 911. I can't help with that on this line.
+
+limits:
+  calls_per_caller_per_day: 3
+  calls_per_day: 60
+  daily_budget_usd: 5
+  max_call_seconds: 240
+
+agent:
+  agent_name: Front Desk Ledger, law intake (demo)
+  voice_id: retell-Nico
+  job_types: "landlord_tenant, estate, business, contract or general."

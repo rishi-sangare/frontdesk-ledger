@@ -1,0 +1,279 @@
+{
+  "id": "fdlW6FollowUps",
+  "name": "W6 follow-ups",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## W6 follow-ups\nStarted by W4 when a call with a real job ended without a booking.\n\nThree nudges, with a wait before each. The waits come from the company's config: minutes in the demo, days for a real business.\n\nThe messages are written to the messages table as `held_demo`. Nothing is sent to a customer from the demo.",
+        "height": 280,
+        "width": 560,
+        "color": 7
+      },
+      "id": "about",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "Before every step the database is asked whether to stop: the caller booked, the office already called back, or they opted out.\n\nA sequence that was planned an hour ago knows nothing about what happened since. The step does.\n\nWaits survive a restart of n8n, and a step that runs twice sends once.",
+        "height": 230,
+        "width": 460,
+        "color": 5
+      },
+      "id": "check-at-send-time,-not-at-plan-time",
+      "name": "Check at send time, not at plan time",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        520,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "w6-trigger",
+      "name": "Started by W4",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -580,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.followup_start($1) AS plan",
+        "options": {
+          "queryReplacement": "={{ [ String($json.call_id ?? '') ] }}"
+        }
+      },
+      "id": "w6-start",
+      "name": "Should a sequence start?",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -360,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per step: { sequence_id, step, wait_seconds }. No steps means nothing more runs.\nreturn ($input.first().json.plan.steps || []).map(s => ({ json: s }));"
+      },
+      "id": "w6-steps",
+      "name": "One item per step",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -140,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "w6-loop",
+      "name": "Next step",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        80,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $json.wait_seconds }}",
+        "unit": "seconds"
+      },
+      "id": "w6-wait",
+      "name": "Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        140
+      ],
+      "webhookId": "fdl-followup-wait"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.followup_step($1::bigint, $2::int) AS result",
+        "options": {
+          "queryReplacement": "={{ [ $json.sequence_id, $json.step ] }}"
+        }
+      },
+      "id": "w6-step",
+      "name": "Stop, or send this step",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        520,
+        140
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "w6-stop-c",
+              "leftValue": "={{ $json.result.stop === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "w6-stop",
+      "name": "Stop here?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        740,
+        140
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "w6-done",
+      "name": "Sequence over",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        980,
+        60
+      ]
+    }
+  ],
+  "connections": {
+    "Started by W4": {
+      "main": [
+        [
+          {
+            "node": "Should a sequence start?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should a sequence start?": {
+      "main": [
+        [
+          {
+            "node": "One item per step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per step": {
+      "main": [
+        [
+          {
+            "node": "Next step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next step": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Stop, or send this step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop, or send this step": {
+      "main": [
+        [
+          {
+            "node": "Stop here?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop here?": {
+      "main": [
+        [
+          {
+            "node": "Sequence over",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Next step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "fdlW10Error"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

@@ -27,15 +27,27 @@ def sql_args(function: str) -> set:
     return set(re.findall(r"\b(p_[a-z_]+)\b", sig))
 
 
-def test_every_prompt_variable_is_supplied():
-    used = set(re.findall(r"\{\{\s*([a-z_]+)\s*\}\}", PROMPT + BUILT["llm"]["begin_message"]))
-    supplied = set(BUILT["llm"]["default_dynamic_variables"]) | SYSTEM_VARS
-    assert used - supplied == set()
+def test_every_prompt_variable_is_supplied_for_every_company():
+    for tenant_id in deploy_agent.tenant_ids():
+        built = deploy_agent.build("https://desk.example.test", tenant_id)
+        used = set(re.findall(r"\{\{\s*([a-z_]+)\s*\}\}", built["llm"]["general_prompt"] + built["llm"]["begin_message"]))
+        supplied = set(built["llm"]["default_dynamic_variables"]) | SYSTEM_VARS
+        assert used - supplied == set(), tenant_id
 
 
 def test_dynamic_variables_are_all_strings():
-    for k, v in BUILT["llm"]["default_dynamic_variables"].items():
-        assert isinstance(v, str) and v.strip(), k
+    for tenant_id in deploy_agent.tenant_ids():
+        for k, v in deploy_agent.build("https://desk.example.test", tenant_id)["llm"]["default_dynamic_variables"].items():
+            assert isinstance(v, str) and v.strip(), (tenant_id, k)
+
+
+def test_each_company_has_its_own_script_on_the_same_tools():
+    a, b = (deploy_agent.build("https://desk.example.test", t) for t in ("brasswick", "wrenlow"))
+    assert a["llm"]["general_prompt"] != b["llm"]["general_prompt"]
+    assert "legal advice" in b["llm"]["general_prompt"] and "legal advice" not in a["llm"]["general_prompt"]
+    assert [t["name"] for t in a["llm"]["general_tools"]] == [t["name"] for t in b["llm"]["general_tools"]]
+    assert {t.get("url") for t in a["llm"]["general_tools"]} == {t.get("url") for t in b["llm"]["general_tools"]}
+    assert a["agent"]["agent_name"] != b["agent"]["agent_name"]
 
 
 def test_tenant_facts_read_naturally():

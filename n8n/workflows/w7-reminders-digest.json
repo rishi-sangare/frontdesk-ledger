@@ -1,0 +1,86 @@
+{
+  "id": "fdlW7Scheduled",
+  "name": "W7 reminders-digest",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## W7 reminders-digest\nTwo things that run on a clock.\n\n**Reminders:** the day before a visit and two hours before. One of each per visit, however often this runs.\n\n**Daily digest for the owner:** from 7 am local time, once per day: visits today, tasks and incidents waiting for a person, yesterday's calls, spend and promises.\n\nBoth are rebuilt from the tables each run, so a missed run sends on the next one. Delivery is W11's job.",
+        "height": 300,
+        "width": 560,
+        "color": 7
+      },
+      "id": "about",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "w7-every",
+      "name": "Every 10 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -580,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.queue_scheduled() AS result",
+        "options": {}
+      },
+      "id": "w7-queue",
+      "name": "Queue reminders and the digest",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -340,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 10 minutes": {
+      "main": [
+        [
+          {
+            "node": "Queue reminders and the digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "fdlW10Error",
+    "saveDataSuccessExecution": "none"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

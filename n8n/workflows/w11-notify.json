@@ -1,0 +1,279 @@
+{
+  "id": "fdlW11Notify",
+  "name": "W11 notify",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## W11 notify\nEvery message goes through one table first, then leaves from here.\n\n**Owner:** a summary of each checked call (what was promised, what the checker found), anything that needs a person, and the daily digest. Sent on Telegram.\n\n**Customers:** follow-ups and reminders are written to the same table with status `held_demo` and never leave. This is a demo and the phone numbers are made up.\n\nUntil an owner chat is connected, messages wait. Nothing fails and nothing is lost.",
+        "height": 320,
+        "width": 580,
+        "color": 7
+      },
+      "id": "about",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "A failed send is retried after one and two minutes. After the third failure the message is marked failed and shows up in the next digest count.",
+        "height": 150,
+        "width": 400,
+        "color": 5
+      },
+      "id": "three-tries",
+      "name": "Three tries",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        560,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 20
+            }
+          ]
+        }
+      },
+      "id": "w11-every",
+      "name": "Every 20 seconds",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -580,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.queue_owner_messages() AS queued",
+        "options": {}
+      },
+      "id": "w11-queue",
+      "name": "Queue what the owner should hear",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -360,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT message_id, chat_id, body FROM ops.messages_claim(10)",
+        "options": {}
+      },
+      "id": "w11-claim",
+      "name": "Take messages that are due",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -140,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "w11-any-c",
+              "leftValue": "={{ !!$json.message_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "w11-any",
+      "name": "Anything to send?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        80,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.body }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "w11-send",
+      "name": "Send on Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        320,
+        40
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "fdlTelegram",
+          "name": "Owner alerts bot"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.message_result($1::bigint, true, NULL) AS status",
+        "options": {
+          "queryReplacement": "={{ [ $('Anything to send?').item.json.message_id ] }}"
+        }
+      },
+      "id": "w11-ok",
+      "name": "Mark sent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        580,
+        -40
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.message_result($1::bigint, false, $2) AS status",
+        "options": {
+          "queryReplacement": "={{ [ $('Anything to send?').item.json.message_id, String($json.error?.message ?? $json.message ?? 'not delivered').slice(0, 300) ] }}"
+        }
+      },
+      "id": "w11-fail",
+      "name": "Mark for retry",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        580,
+        180
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 20 seconds": {
+      "main": [
+        [
+          {
+            "node": "Queue what the owner should hear",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue what the owner should hear": {
+      "main": [
+        [
+          {
+            "node": "Take messages that are due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Take messages that are due": {
+      "main": [
+        [
+          {
+            "node": "Anything to send?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything to send?": {
+      "main": [
+        [
+          {
+            "node": "Send on Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Send on Telegram": {
+      "main": [
+        [
+          {
+            "node": "Mark sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark for retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "fdlW10Error",
+    "saveDataSuccessExecution": "none"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

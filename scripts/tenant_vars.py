@@ -59,5 +59,11 @@ def dynamic_variables(tenant: dict) -> dict:
         "hours_summary": hours_summary(tenant["hours"]),
         "service_area_summary": tenant["service_area_summary"],
         "price_list": price_list(tenant["prices"]),
-        "gas_smell_line": " ".join(tenant["emergencies"]["gas_smell"].split()),
+        # The sentence the agent must say word for word in an emergency. Each company's script
+        # uses the one that fits it.
+        "gas_smell_line": " ".join(tenant["emergencies"].get("gas_smell", "Not used by this company.").split()),
+        "emergency_line": " ".join(next(iter(tenant["emergencies"].values())).split()),
+        # Replaced per call when the front desk is calling a website lead back.
+        "greeting": f"Thanks for calling {tenant['name']}.",
+        "lead_note": "This is an ordinary inbound call. The caller rang you.",
     }

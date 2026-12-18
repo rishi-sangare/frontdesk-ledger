@@ -7,6 +7,8 @@ import asyncio
 import contextlib
 import datetime as dt
 import hashlib
+import json
+import hmac
 import logging
 import os
 
@@ -142,6 +144,7 @@ FAULTS = {
 class WebCallRequest(BaseModel):
     tenant: str = "brasswick"
     fault: str | None = None
+    lead: str | None = None          # token from the "call me back" form
 
 
 def refuse(status: int, error: str, message: str) -> JSONResponse:
@@ -164,22 +167,44 @@ async def create_retell_web_call(api_key: str, payload: dict) -> httpx.Response:
                                headers={"Authorization": f"Bearer {api_key}"})
 
 
+def agent_for(tenant: str) -> str:
+    """RETELL_AGENTS is "company=agent_id,company=agent_id", written by `make agent-deploy`.
+    RETELL_AGENT_ID alone still works for the first company."""
+    agents = dict(pair.split("=", 1) for pair in os.environ.get("RETELL_AGENTS", "").split(",") if "=" in pair)
+    if tenant in agents:
+        return agents[tenant].strip()
+    if tenant == os.environ.get("DEFAULT_TENANT", "brasswick"):
+        return os.environ.get("RETELL_AGENT_ID", "").strip()
+    return ""
+
+
 @app.post("/api/v1/web-call")
 async def web_call(body: WebCallRequest, request: Request):
     api_key = os.environ.get("RETELL_API_KEY", "").strip()
-    agent_id = os.environ.get("RETELL_AGENT_ID", "").strip()
-    if not api_key or not agent_id:
+    if not api_key:
         return refuse(503, "calls_off", "Browser calls are not switched on yet.")
 
     visitor = visitor_id(request)
     async with pool.connection() as c:
         tenant = await (await c.execute(
-            "SELECT id, config, chaos FROM ops.tenants WHERE id = %s", (body.tenant,))).fetchone()
+            "SELECT id, name, config, chaos FROM ops.tenants WHERE id = %s", (body.tenant,))).fetchone()
         if tenant is None:
             return refuse(404, "unknown_company", "That demo company does not exist.")
+        agent_id = agent_for(tenant["id"])
+        if not agent_id:
+            return refuse(503, "calls_off", f"Calls to {tenant['name']} are not switched on yet.")
         limits = tenant["config"].get("limits", {})
         if body.fault and (body.fault not in FAULTS or not tenant["chaos"]):
             return refuse(400, "unknown_fault", "That fault does not exist for this company.")
+        lead = None
+        if body.lead:
+            lead = await (await c.execute(
+                "SELECT l.token, l.issue FROM ops.leads l WHERE l.token = %s AND l.tenant_id = %s AND l.call_id IS NULL "
+                "AND l.created_at > now() - interval '10 minutes' "
+                "AND NOT EXISTS (SELECT 1 FROM ledger.web_calls w WHERE w.lead = l.token AND w.outcome = 'started')",
+                (body.lead, tenant["id"]))).fetchone()
+            if lead is None:
+                return refuse(400, "unknown_lead", "That call-back request has expired. Send the form again.")
         used = await (await c.execute(
             "SELECT count(*) FILTER (WHERE visitor = %s) AS mine, count(*) AS everyone "
             "FROM ledger.web_calls WHERE outcome = 'started' AND created_at >= date_trunc('day', now())",
@@ -192,18 +217,24 @@ async def web_call(body: WebCallRequest, request: Request):
                           "The demo line has reached today's call limit. It opens again tomorrow.")
         # Count the call before it is created, so two clicks at once cannot both slip under a limit.
         row = await (await c.execute(
-            "INSERT INTO ledger.web_calls (tenant_id, visitor, outcome) VALUES (%s, %s, 'started') RETURNING id",
-            (tenant["id"], visitor))).fetchone()
+            "INSERT INTO ledger.web_calls (tenant_id, visitor, outcome, lead) VALUES (%s, %s, 'started', %s) RETURNING id",
+            (tenant["id"], visitor, lead["token"] if lead else None))).fetchone()
 
     variables = dict(tenant["config"].get("agent_vars", {}))
     variables["build_hash"] = os.environ.get("BUILD_HASH", "dev")
+    if lead:
+        # The reason comes from a fixed list on the form, never from anything the visitor typed.
+        variables["greeting"] = f"Hi, this is {tenant['name']} calling you back about {lead['issue']}."
+        variables["lead_note"] = (f"You are calling the customer back. They filled in the website form a moment ago "
+                                  f"and asked for a call about: {lead['issue']}. They did not ring you.")
     payload = {
         "agent_id": agent_id,
         # Retell signs this metadata into every tool request of the call, so an armed fault
         # applies to this call only and cannot be added or changed by anything said on it.
         "metadata": {"tenant": tenant["id"], "visitor": visitor[:12],
                      "origin": "injected" if body.fault else "organic",
-                     **({"fault": body.fault} if body.fault else {})},
+                     **({"fault": body.fault} if body.fault else {}),
+                     **({"lead": lead["token"]} if lead else {})},
         "retell_llm_dynamic_variables": variables,
     }
     try:
@@ -323,6 +354,18 @@ async def scoreboard():
             "SELECT count(*) AS n FROM ops.security_events WHERE kind = 'bad_signature'")).fetchone()
         beat = await (await c.execute(
             "SELECT extract(epoch FROM now() - seen_at)::int AS seconds_ago FROM ledger.heartbeats WHERE source = 'ledger'")).fetchone()
+        mirror = await (await c.execute(
+            """
+            SELECT (SELECT count(*) FROM ops.outbox WHERE status = 'pending') AS waiting,
+                   (SELECT count(*) FROM ops.outbox WHERE status = 'done') AS mirrored,
+                   (SELECT count(*) FROM ops.outbox WHERE status = 'dead') AS dead,
+                   (SELECT extract(epoch FROM now() - max(ended_at))::int FROM ops.sync_log WHERE job = 'drift' AND ok)
+                       AS last_drift_check_seconds_ago
+            """)).fetchone()
+        leads = await (await c.execute(
+            "SELECT count(*) FILTER (WHERE ring_ms IS NOT NULL) AS called_back, "
+            "round((percentile_cont(0.5) WITHIN GROUP (ORDER BY ring_ms) / 1000.0)::numeric, 1) AS median_seconds_to_ring "
+            "FROM ops.leads")).fetchone()
     by_origin: dict = {}
     for p in promises:
         by_origin.setdefault(p["origin"], {})[p["verdict"]] = p["n"]
@@ -336,5 +379,81 @@ async def scoreboard():
         "tools": {"calls": tools["n"], "p95_ms": float(tools["p95_ms"]) if tools["p95_ms"] is not None else None},
         "incidents": {k: (float(v) if v is not None and k == "avg_seconds_to_repair" else v) for k, v in incidents.items()},
         "unsigned_requests_refused": refused["n"],
+        "mirror": {**mirror, "target": "google" if os.environ.get("MIRROR_URL", "").startswith("https://script.google") else "stand-in",
+                   "calendar_url": os.environ.get("MIRROR_CALENDAR_URL") or None,
+                   "sheet_url": os.environ.get("MIRROR_SHEET_URL") or None},
+        "leads": {"called_back": leads["called_back"],
+                  "median_seconds_to_ring": float(leads["median_seconds_to_ring"]) if leads["median_seconds_to_ring"] is not None else None},
         "checker_last_seen_seconds_ago": beat["seconds_ago"] if beat else None,
     }
+
+
+@app.get("/api/v1/companies")
+async def companies():
+    """The made-up companies this front desk answers for, and what the page needs to offer a call."""
+    async with pool.connection() as c:
+        rows = await (await c.execute(
+            "SELECT id, name, chaos, config->'services' AS services, config->>'demo_notice' AS demo_notice, "
+            "config->>'page_hint' AS hint FROM ops.tenants ORDER BY (id <> %s), id",
+            (os.environ.get("DEFAULT_TENANT", "brasswick"),))).fetchall()
+    has_key = bool(os.environ.get("RETELL_API_KEY", "").strip())
+    return [{"id": r["id"], "name": r["name"], "services": r["services"], "demo_notice": r["demo_notice"],
+             "hint": r["hint"], "faults": r["chaos"], "calls_on": has_key and bool(agent_for(r["id"]))} for r in rows]
+
+
+# ---------------------------------------------------------------------------------------
+# The stand-in mirror. When no Google account is connected, the mirror workflow talks to this
+# instead. It speaks the same three actions as mirror/google_apps_script.js, so the mirror and
+# drift workflows are identical either way. Caddy does not route this path: it is reachable
+# only from inside the Docker network.
+# ---------------------------------------------------------------------------------------
+
+class MirrorRequest(BaseModel):
+    action: str
+    tenant: str
+    kind: str | None = None
+    ref: str | None = None
+    status: str | None = None
+    start: str | None = None
+    end: str | None = None
+    crew: str | None = None
+    job_type: str | None = None
+    zip: str | None = None
+    title: str | None = None
+
+
+@app.post("/standin-mirror")
+async def standin_mirror(body: MirrorRequest, secret: str = ""):
+    expected = os.environ.get("MIRROR_SECRET", "")
+    if not expected or not hmac.compare_digest(secret, expected):
+        return JSONResponse(status_code=401, content={"ok": False, "error": "unauthorized"})
+    async with pool.connection() as c:
+        if body.action == "list":
+            rows = await (await c.execute(
+                "SELECT kind, external_id, ref, data FROM ledger.standin_mirror WHERE tenant_id = %s ORDER BY updated_at",
+                (body.tenant,))).fetchall()
+            return {"ok": True,
+                    "calendar": [{"external_id": r["external_id"], "ref": r["ref"], "start": r["data"].get("start"),
+                                  "end": r["data"].get("end"), "title": r["data"].get("title")}
+                                 for r in rows if r["kind"] == "calendar"],
+                    "sheet": [{"ref": r["ref"], "status": r["data"].get("status"), "start": r["data"].get("start")}
+                              for r in rows if r["kind"] == "sheet"]}
+        if body.kind not in ("calendar", "sheet") or not body.ref:
+            return JSONResponse(status_code=400, content={"ok": False, "error": "kind and ref are required"})
+        external_id = f"standin-{body.kind}-{body.ref}"
+        if body.action == "delete":
+            await c.execute("DELETE FROM ledger.standin_mirror WHERE kind = %s AND tenant_id = %s AND external_id = %s",
+                            (body.kind, body.tenant, external_id))
+            return {"ok": True, "external_id": external_id, "readback": {"ref": body.ref, "status": "cancelled"}}
+        if body.action == "upsert":
+            data = body.model_dump(exclude={"action", "tenant", "kind"})
+            await c.execute(
+                "INSERT INTO ledger.standin_mirror (kind, tenant_id, external_id, ref, data) VALUES (%s, %s, %s, %s, %s) "
+                "ON CONFLICT (kind, tenant_id, external_id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()",
+                (body.kind, body.tenant, external_id, body.ref, json.dumps(data)))
+            back = await (await c.execute(
+                "SELECT ref, data FROM ledger.standin_mirror WHERE kind = %s AND tenant_id = %s AND external_id = %s",
+                (body.kind, body.tenant, external_id))).fetchone()                    # read it back, do not echo the request
+            return {"ok": True, "external_id": external_id,
+                    "readback": {"ref": back["ref"], "status": back["data"].get("status"), "start": back["data"].get("start")}}
+    return JSONResponse(status_code=400, content={"ok": False, "error": "unknown action"})

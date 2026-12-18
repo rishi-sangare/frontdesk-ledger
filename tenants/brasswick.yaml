@@ -9,6 +9,10 @@ timezone: America/New_York
 ref_prefix: BW
 chaos: true            # fault injection is allowed for this tenant
 
+page_hint: >-
+  Ask for a visit for a leak in ZIP 43215. It will offer times, take a name, address and
+  phone number, read them back, then book.
+
 hours:                 # local opening hours; a missing day is closed
   mon: ["08:00", "18:00"]
   tue: ["08:00", "18:00"]

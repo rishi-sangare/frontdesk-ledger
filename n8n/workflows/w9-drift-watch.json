@@ -1,0 +1,304 @@
+{
+  "id": "fdlW9Drift",
+  "name": "W9 drift-watch",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## W9 drift-watch\nA calendar is something people edit. This asks the mirror what it holds for the next two weeks and compares it with the bookings.\n\n- Booked but never mirrored: queue it again.\n- Mirrored, then **moved or deleted by a person**: open an incident and an urgent task. The customer was told one time and nobody has told them otherwise. Their change is left alone.\n- An event nobody booked through the front desk: treat it as busy, so the agent stops offering that time.\n\nEvery run writes a row to `sync_log`, failed runs too.",
+        "height": 320,
+        "width": 580,
+        "color": 7
+      },
+      "id": "about",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "If the mirror refuses or answers without a calendar list, the run is logged as failed. Treating that as \"everything was deleted\" would open an incident for every visit.",
+        "height": 170,
+        "width": 440,
+        "color": 5
+      },
+      "id": "an-empty-answer-is-not-an-empty-calendar",
+      "name": "An empty answer is not an empty calendar",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        300,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "w9-every",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -580,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT t.id AS tenant, s.value AS url FROM ops.tenants t JOIN ops.settings s ON s.key = 'mirror_url'",
+        "options": {}
+      },
+      "id": "w9-who",
+      "name": "Companies and the mirror",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -360,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "w9-any-c",
+              "leftValue": "={{ !!$json.url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "w9-any",
+      "name": "Is a mirror set up?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -140,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ action: 'list', tenant: $json.tenant }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "w9-list",
+      "name": "Ask the mirror what it holds",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        100,
+        40
+      ],
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "fdlMirror",
+          "name": "Mirror secret"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "w9-valid-c",
+              "leftValue": "={{ $json.ok === true && Array.isArray($json.calendar) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "w9-valid",
+      "name": "Did it answer with a calendar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        340,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.drift_check($1, $2::jsonb) AS result",
+        "options": {
+          "queryReplacement": "={{ [ $('Is a mirror set up?').item.json.tenant, JSON.stringify({ calendar: $json.calendar, sheet: $json.sheet ?? [] }) ] }}"
+        }
+      },
+      "id": "w9-check",
+      "name": "Compare with the bookings",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        600,
+        -60
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.drift_failed($1, $2)",
+        "options": {
+          "queryReplacement": "={{ [ $('Is a mirror set up?').item.json.tenant, String($json.error?.message ?? $json.error ?? 'the mirror did not return a calendar').slice(0, 300) ] }}"
+        }
+      },
+      "id": "w9-failed",
+      "name": "Log a failed run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        600,
+        200
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Companies and the mirror",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Companies and the mirror": {
+      "main": [
+        [
+          {
+            "node": "Is a mirror set up?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is a mirror set up?": {
+      "main": [
+        [
+          {
+            "node": "Ask the mirror what it holds",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Ask the mirror what it holds": {
+      "main": [
+        [
+          {
+            "node": "Did it answer with a calendar?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log a failed run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Did it answer with a calendar?": {
+      "main": [
+        [
+          {
+            "node": "Compare with the bookings",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log a failed run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "fdlW10Error",
+    "saveDataSuccessExecution": "none"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

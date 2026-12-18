@@ -30,9 +30,14 @@ clients and no production traffic here.
 | n8n: repair workflow (W5) and error workflow (W10) | Done, tested end to end |
 | Five faults a visitor can arm on their own call | Done, tested end to end |
 | Public page: call button, fault chooser, live ledger | Done |
-| Mirror to Google Calendar and Sheet, owner alerts | Not built yet |
-| Release gate (`make gate`): every scripted call and fault must end as expected | Done |
-| Follow-up and reminder workflows, second company | Not built yet |
+| Mirror to a calendar and a sheet (W3), off the call path, with retries | Done, tested against the built-in stand-in. The Google script has not been run yet |
+| Drift watch (W9): calendar compared with bookings every 5 minutes | Done, tested against the stand-in |
+| Owner messages (W11): call summaries, "needs a person", daily digest | Queue done and tested. Telegram delivery not tried: no bot connected yet |
+| Follow-up sequence with waits and stop conditions (W6) | Done, run live with short waits. Messages are held, never sent |
+| Reminders and daily digest (W7) | Done, tested |
+| "Call me back" form that rings the browser (W8) | Form and lead storage tested. Not tried with a real voice call yet |
+| Second company: a law-firm intake desk on the same workflows | Agent deployed, bookings tested. Not tried with a real voice call yet |
+| Release gate (`make gate`): every scripted call and fault must end as expected | Done, 9 of 9 |
 
 So far there has been one real voice call (129 seconds, booked one visit, cost 17.8 cents,
 median time to answer 958 ms as measured by Retell). Everything else on the ledger is
@@ -78,8 +83,37 @@ so it applies to that call only.
 
 `make sim FAULT=lost_booking` plays any of these without a voice call and prints the verdict.
 
-`make gate` plays a clean call and all five faults, plus four requests that must be refused,
-and fails if any verdict or repair is not the expected one. Run it before `make agent-deploy`.
+`make gate` plays a clean call and all five faults, a faulty call to the second company, the
+call-back form, and four requests that must be refused. It fails if any verdict or repair is
+not the expected one. Run it before `make agent-deploy`.
+
+## Off the call path
+
+A caller is waiting while a tool runs, so the tools workflow does one thing: run a database
+function and answer. Everything else happens afterwards, from queues in Postgres:
+
+| Workflow | What it does | If it fails |
+|---|---|---|
+| W3 mirror-outbox | Copies each booking to a calendar and a sheet, records what was read back | Retries with backoff, dead after five tries, incident opened. Bookings unaffected |
+| W9 drift-watch | Asks the calendar what it holds. A visit a person moved or deleted becomes an incident and an urgent task. An event added by hand blocks that time | A failed run is logged. An empty answer is never treated as an empty calendar |
+| W11 notify | Sends the owner a summary of each checked call, anything that needs a person, and the digest | Three tries, then marked failed. Waits quietly until a chat is connected |
+| W6 follow-ups | Three nudges after a call that ended without a booking, with a Wait before each | Stop conditions are checked at send time: booked, already called back, opted out |
+| W7 reminders-digest | Reminders a day and two hours before a visit, and a 7 am digest for the owner | Rebuilt from the tables each run, so a missed run sends on the next |
+| W8 lead-callback | A website form that rings the visitor's browser back, opening with why | The reason must be one of the listed services, so nothing typed reaches the prompt |
+
+Messages to customers (follow-ups, reminders) are written with status `held_demo` and never
+leave. The phone numbers in a demo are made up.
+
+The mirror needs no Google account to run: see [docs/MIRROR.md](docs/MIRROR.md). The n8n
+workflows are described one by one in [n8n/README.md](n8n/README.md).
+
+## Two companies, one set of workflows
+
+`tenants/brasswick.yaml` is a plumber. `tenants/wrenlow.yaml` is a law firm's intake desk:
+different hours, one-hour consultations instead of two-hour windows, a different voice, and
+its own script (`agent/prompt.wrenlow.md`) that refuses to give legal advice. Both agents
+call the same tool webhook and the same SQL functions. Adding a third company is a YAML file
+and, if the script needs to differ, a prompt file.
 
 ## The rule the whole thing is built around
 
@@ -101,7 +135,7 @@ and leaves a message for a person to call back.
 
 ## What the tests show
 
-`make test` runs 77 tests against a real Postgres. Some of them:
+`make test` runs 104 tests against a real Postgres. Some of them:
 
 - Twenty callers ask for the same window at the same moment. There are two crews. Exactly two
   get it, and the other eighteen are each offered two other times in the same answer.

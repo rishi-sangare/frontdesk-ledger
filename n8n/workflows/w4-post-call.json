@@ -112,7 +112,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT ops.call_event($1::jsonb) AS result",
+        "query": "SELECT ops.on_call_event($1::jsonb) AS result",
         "options": {
           "queryReplacement": "={{ [ JSON.stringify($json.body) ] }}"
         }
@@ -183,6 +183,89 @@
         120,
         420
       ]
+    },
+    {
+      "parameters": {
+        "content": "Retell already has its 200. If this was the analysis of a call that ended without a booking, the follow-up workflow starts here and is not waited for.",
+        "height": 130,
+        "width": 420,
+        "color": 5
+      },
+      "id": "after-the-answer",
+      "name": "After the answer",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        330,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "w4-analysed-c",
+              "leftValue": "={{ $json.result.start_followup === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "w4-analysed",
+      "name": "Analysis of the call arrived?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        360,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { call_id: $input.first().json.result.call_id } }];"
+      },
+      "id": "w4-callid",
+      "name": "Just the call id",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        580,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fdlW6FollowUps"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "w4-followup",
+      "name": "Start follow-ups (W6)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        500
+      ]
     }
   ],
   "connections": {
@@ -240,11 +323,39 @@
             "node": "Stored (200)",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Analysis of the call arrived?",
+            "type": "main",
+            "index": 0
           }
         ],
         [
           {
             "node": "Not stored, try again (500)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analysis of the call arrived?": {
+      "main": [
+        [
+          {
+            "node": "Just the call id",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Just the call id": {
+      "main": [
+        [
+          {
+            "node": "Start follow-ups (W6)",
             "type": "main",
             "index": 0
           }

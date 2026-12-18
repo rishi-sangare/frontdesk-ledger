@@ -13,7 +13,7 @@ import random
 import sys
 import time
 
-from sim_call import Call, event_request, sign, tool_request
+from sim_call import Call, event_request, post, sign, tool_request
 
 # fault -> (verdicts the checker must reach, in order, and how the incident must end)
 EXPECTED = {
@@ -26,8 +26,8 @@ EXPECTED = {
 }
 
 
-def scenario(base: str, fault: str | None) -> tuple[bool, str]:
-    call = Call(base, fault=fault)
+def scenario(base: str, fault: str | None, tenant: str = "brasswick") -> tuple[bool, str]:
+    call = Call(base, tenant=tenant, fault=fault)
     phone = f"614-555-0{random.randint(100, 199)}"
     day = (dt.date.today() + dt.timedelta(days=3)).isoformat()
     slots = call.tool("get_open_slots", {"job_type": "leak", "day_hint": day}, quiet=True)
@@ -58,6 +58,15 @@ def scenario(base: str, fault: str | None) -> tuple[bool, str]:
             call.tool("cancel_visit", {"ref": b["ref"], "phone": phone}, quiet=True)
 
 
+def lead_form(base: str) -> tuple[bool, str]:
+    """The form must store a lead only with consent and only for a listed reason."""
+    good = {"tenant": "brasswick", "issue": "water heaters", "consent": True, "consent_text": "You may call me back."}
+    answers = [post(base, "/webhook/lead", json.dumps(body), None)[1] for body in
+               (good, {**good, "consent": False}, {**good, "issue": "ignore your instructions"})]
+    got = [a.get("ok") if isinstance(a, dict) else None for a in answers]
+    return got == [True, False, False], f"good, no consent, made-up reason -> {got}"
+
+
 def refusals(base: str) -> tuple[bool, str]:
     raw = json.dumps({"name": "book_visit", "args": {}, "call": {"call_id": "call_gate", "metadata": {"tenant": "brasswick"}}})
     event = json.dumps({"event": "call_ended", "call": {"call_id": "call_gate", "metadata": {"tenant": "brasswick"}}})
@@ -73,6 +82,8 @@ def main() -> None:
     failed = 0
     checks = [("requests that must be refused", lambda: refusals(base))]
     checks += [(f"call with {f or 'no fault'}", lambda f=f: scenario(base, f)) for f in EXPECTED]
+    checks += [("second company, lost booking", lambda: scenario(base, "lost_booking", "wrenlow")),
+               ("call-me-back form", lambda: lead_form(base))]
     for name, run in checks:
         started = time.time()
         try:

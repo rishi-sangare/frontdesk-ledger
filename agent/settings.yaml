@@ -9,7 +9,7 @@ model:
   primary: { model: gpt-4.1-mini }
   temperature: 0
 start_speaker: agent
-begin_message: "Thanks for calling {{company_name}}. {{demo_notice}} How can I help?"
+begin_message: "{{greeting}} {{demo_notice}} How can I help?"
 max_call_duration_ms: 240000        # 4 minutes on the public line
 end_call_after_silence_ms: 20000
 data_storage_setting: everything_except_pii

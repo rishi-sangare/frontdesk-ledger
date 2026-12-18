@@ -6,6 +6,7 @@ would send during a call and prints what the agent would be told to say.
     make sim                          a clean call
     make sim FAULT=lost_booking       the same call with something going wrong
     make sim BASE=https://...         against a public address
+    make sim TENANT=wrenlow           the other made-up company
 
 Faults: lost_booking, wrong_time, lost_reply, tool_down, slow_tool.
 
@@ -168,8 +169,9 @@ def show(result: dict | None) -> None:
 def main() -> None:
     args = [a for a in sys.argv[1:] if a]
     fault = next((a.split("=", 1)[1] for a in args if a.startswith("--fault=")), None) or None
+    tenant = next((a.split("=", 1)[1] for a in args if a.startswith("--tenant=")), None) or "brasswick"
     base = next((a for a in args if not a.startswith("--")), "http://localhost:8080")
-    call = Call(base, fault=fault)
+    call = Call(base, tenant=tenant, fault=fault)
     phone = f"614-555-01{random.randint(10, 99)}"
     print(f"Simulated call {call.call_id} to {base}" + (f", with fault: {fault}" if fault else "") + "\n")
 
@@ -184,7 +186,8 @@ def main() -> None:
             "address": "118 Larch Street", "zip": "43215", "issue": "leak under the kitchen sink",
             "job_type": "leak"}
     first = call.tool("book_visit", book)
-    extraction = {"booking_stated": first["ok"], "callback_promised": False, "call_outcome": "booked" if first["ok"] else "message_taken"}
+    extraction = {"booking_stated": first["ok"], "callback_promised": False, "real_job": True,
+                  "call_outcome": "booked" if first["ok"] else "message_taken"}
     if first["ok"]:
         extraction["stated_ref"] = first["facts"]["ref"]
         if not fault:

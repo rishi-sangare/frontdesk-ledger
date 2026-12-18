@@ -1,0 +1,153 @@
+{
+  "id": "fdlW8Lead",
+  "name": "W8 lead-callback",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## W8 lead-callback\nThe \"call me back\" form on the website posts here.\n\nThe lead is stored with the exact consent sentence the visitor agreed to and the time. The page then rings the visitor's **browser** within a second or two, and the agent opens with why it is calling.\n\nThe demo cannot dial a phone, so it cannot be used to call a stranger.",
+        "height": 280,
+        "width": 560,
+        "color": 7
+      },
+      "id": "about",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "content": "The reason for the call must be one of the company's listed services. Free text from a web form would be a way to put instructions in front of the agent.\n\nW4 later records how many seconds passed between the form and the first ring.",
+        "height": 190,
+        "width": 440,
+        "color": 5
+      },
+      "id": "nothing-typed-reaches-the-prompt",
+      "name": "Nothing typed reaches the prompt",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        300,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "w8-webhook",
+      "name": "Call-me-back form",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -580,
+        60
+      ],
+      "webhookId": "fdl-lead"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ops.lead_create($1, $2, $3::boolean, $4) AS result",
+        "options": {
+          "queryReplacement": "={{ [ String($json.body?.tenant ?? ''), String($json.body?.issue ?? ''), $json.body?.consent === true, String($json.body?.consent_text ?? '').slice(0, 300) ] }}"
+        }
+      },
+      "id": "w8-create",
+      "name": "Store the lead and the consent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -340,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "fdlPostgres",
+          "name": "Front desk database (n8n_rw)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.result }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "w8-ok",
+      "name": "Answer the page",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -100,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\": false, \"code\": \"ERROR\", \"message\": \"That did not work. Try again in a minute.\"}",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "id": "w8-err",
+      "name": "Could not store it (500)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -100,
+        180
+      ]
+    }
+  ],
+  "connections": {
+    "Call-me-back form": {
+      "main": [
+        [
+          {
+            "node": "Store the lead and the consent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store the lead and the consent": {
+      "main": [
+        [
+          {
+            "node": "Answer the page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Could not store it (500)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "fdlW10Error"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

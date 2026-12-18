@@ -22,7 +22,7 @@ workflows:     ## load n8n/workflows into n8n, create its credentials, switch th
 	@./scripts/n8n_setup.sh
 
 sim:           ## play a scripted call, signed like Retell: make sim [FAULT=lost_booking] [BASE=https://...]
-	@uv run -q --python 3.12 python scripts/sim_call.py $(BASE) --fault=$(FAULT)
+	@uv run -q --python 3.12 python scripts/sim_call.py $(BASE) --fault=$(FAULT) --tenant=$(TENANT)
 
 gate:          ## play every scripted call and fault, fail if any verdict is not the expected one
 	@cd scripts && uv run -q --python 3.12 python gate.py $(BASE)

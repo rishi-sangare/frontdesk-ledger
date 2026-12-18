@@ -23,7 +23,7 @@ NOW = dt.datetime(2026, 12, 21, 14, 0, tzinfo=dt.timezone.utc)
 DATA_TABLES = [
     "ops.receipts", "ops.outbox", "ops.bookings", "ops.booking_attempts", "ops.busy_blocks",
     "ops.customers", "ops.tasks", "ops.tool_calls", "ops.calls", "ops.call_events",
-    "ops.incident_events", "ops.incidents",
+    "ops.incident_events", "ops.incidents", "ops.messages", "ops.sequences", "ops.leads", "ops.sync_log", "ops.settings",
     "ledger.verdicts", "ledger.evidence", "ledger.claims", "ledger.reconcile_runs",
 ]
 

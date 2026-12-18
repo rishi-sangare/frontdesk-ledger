@@ -62,7 +62,13 @@ services:
       # Only used to start browser calls. Empty means the call button says "not switched on yet".
       RETELL_API_KEY: ${RETELL_API_KEY:-}
       RETELL_AGENT_ID: ${RETELL_AGENT_ID:-}
+      RETELL_AGENTS: ${RETELL_AGENTS:-}            # company=agent_id pairs, written by make agent-deploy
       BUILD_HASH: ${BUILD_HASH:-dev}
+      # The mirror. Empty MIRROR_URL means the built-in stand-in is used.
+      MIRROR_SECRET: ${MIRROR_SECRET:-}
+      MIRROR_URL: ${MIRROR_URL:-}
+      MIRROR_CALENDAR_URL: ${MIRROR_CALENDAR_URL:-}
+      MIRROR_SHEET_URL: ${MIRROR_SHEET_URL:-}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz',timeout=3)"]
       interval: 15s
