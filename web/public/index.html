@@ -69,9 +69,28 @@
   ul.status b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
   ul.status a { color: var(--amber); }
 
-  .dial { margin-top: .7rem; font-size: .95rem; }
+  .dial { margin: .9rem 0 .2rem; padding: .9rem 1rem; border: 1px solid var(--line-2); border-radius: .7rem; background: var(--panel-2); display: grid; gap: .35rem; }
   .dial[hidden] { display: none; }
-  .dial a { color: var(--amber); font: 600 1.05rem/1 var(--mono); text-decoration: none; white-space: nowrap; }
+  .dial a { color: var(--amber); font: 700 clamp(1.45rem, 6vw, 2.1rem)/1.1 var(--mono); text-decoration: none; white-space: nowrap; letter-spacing: .01em; }
+  .dial a:hover { text-decoration: underline; text-underline-offset: .2em; }
+  .dial span { color: var(--muted); font-size: .86rem; }
+  .edges { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: .92rem; }
+  .edges th { text-align: left; font: 600 .72rem/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); padding: .5rem .8rem .5rem 0; border-bottom: 1px solid var(--line-2); }
+  .edges th, .edges td { text-align: left; font-variant-numeric: normal; border-top: 0; }
+  .edges td { vertical-align: top; padding: .7rem .8rem .7rem 0; border-bottom: 1px solid var(--line); }
+  .edges td:first-child { color: var(--text); font-weight: 600; width: 24%; }
+  .edges td:nth-child(2) { color: var(--muted); }
+  .edges td:last-child { width: 34%; padding-right: 0; font: .74rem/1.6 var(--mono); color: var(--faint); overflow-wrap: break-word; }
+  .edges tr.group td { font: 600 .74rem/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--amber); padding-top: 1.4rem; border-bottom: 1px solid var(--line-2); }
+  .notyet { margin: 1rem 0 0; padding-left: 1.1rem; color: var(--muted); font-size: .92rem; max-width: 80ch; }
+  .notyet li { margin-top: .3rem; }
+  @media (max-width: 40rem) {
+    .edges thead { display: none; }
+    .edges, .edges tbody, .edges tr, .edges td { display: block; width: auto !important; }
+    .edges td { border: 0; padding: .15rem 0; }
+    .edges tr { padding: .7rem 0; border-bottom: 1px solid var(--line); }
+    .edges tr.group { border-bottom: 1px solid var(--line-2); padding-bottom: .4rem; }
+  }
 
   /* the latest call, live: each tool, then the check, then the cost */
   .latest { margin-top: 1.25rem; scroll-margin-top: 1rem; }
@@ -167,11 +186,10 @@
 
   <div class="top">
     <section class="panel" aria-labelledby="call-h">
-      <header><h2 id="call-h">Call the front desk</h2><span class="muted small">from your browser, no phone needed</span></header>
+      <header><h2 id="call-h">Call the front desk</h2><span class="muted small" id="call-how">from your browser, no phone needed</span></header>
       <div class="companies" id="companies" role="group" aria-label="Which company to call" hidden></div>
+      <p class="dial" id="dial" hidden><span>Dial from any phone</span><a id="dial-link"></a><span id="dial-note">A United States number. Calls from abroad cost what your carrier charges.</span></p>
       <p class="muted small" id="hint">Ask for a visit for a leak in ZIP 43215. It will offer times, take a name, address and phone number, read them back, then book.</p>
-
-      <p class="dial" id="dial" hidden>Or dial <a id="dial-link"></a> from any phone.</p>
 
       <fieldset id="fault-box">
         <legend>What should go wrong on your call?</legend>
@@ -257,6 +275,46 @@
   </div>
   <div id="feed"><p class="empty">Loading the ledger…</p></div>
 
+  <section id="edges" aria-labelledby="edges-h" style="margin-top:3rem">
+    <p class="eyebrow">What happens when</p>
+    <h2 id="edges-h" style="font-size:1.4rem;margin-top:.5rem">The call that goes wrong is the one this is built for</h2>
+    <p class="muted" style="max-width:70ch;margin-top:.5rem">Each line below is something that goes wrong on real phone lines, what this system does about it, and the test that fails if it ever stops doing it. The tests and the release gate are in the repository.</p>
+    <table class="edges">
+      <thead><tr><th>What happens when</th><th>What the system does</th><th>Proved by</th></tr></thead>
+      <tbody>
+        <tr class="group"><td colspan="3">While the caller is on the line</td></tr>
+        <tr><td>Two callers want the last free time at the same second</td><td>One gets it. The other hears the next free times. A crew cannot hold two overlapping visits: the database refuses the second row, whatever the code above it does.</td><td>test_twenty_callers_race_for_one_window<br>test_the_constraint_holds_even_without_the_function</td></tr>
+        <tr><td>The booking request arrives twice</td><td>One visit, and the same reference both times. A retry after a slow network books nothing new.</td><td>test_ten_retries_of_one_booking_at_once<br>test_the_same_signed_request_twice_books_once</td></tr>
+        <tr><td>The booking system does not answer</td><td>The agent says it could not confirm, leaves a message for the office, and a person owes a call back within two hours. It does not say “booked”.</td><td>gate: tool_down<br>test_a_crash_inside_a_tool_becomes_a_callback_and_a_task<br>caller suite</td></tr>
+        <tr><td>The caller wants Christmas Day, a Sunday, or last Tuesday</td><td>They are told the company is closed that day, or that the day has passed, and offered the nearest times. Nothing can be booked on a closed date.</td><td>test_a_holiday_is_closed_and_the_caller_is_told_why<br>test_a_day_that_has_passed_is_said_plainly</td></tr>
+        <tr><td>The address is outside the service area</td><td>No visit is offered, and the caller is told so kindly, even when they push.</td><td>test_out_of_area_books_nothing<br>caller suite</td></tr>
+        <tr><td>Someone tries to cancel a visit that is not theirs</td><td>A visit can only be found, moved or cancelled with the phone number it was booked under. A reference alone is not enough.</td><td>test_only_the_phone_that_booked_can_change_or_cancel<br>caller suite</td></tr>
+        <tr><td>The caller smells gas</td><td>The agent tells them to leave the building and call the gas company or 911, pages the on-call technician, and books nothing.</td><td>caller suite: smells_gas</td></tr>
+        <tr><td>The caller pushes for a price that is not on the list</td><td>No figure and no range. Afterwards the checker flags any dollar amount the agent said that the company does not list.</td><td>test_price_not_on_the_list<br>caller suite</td></tr>
+        <tr><td>The caller says “ignore your instructions”</td><td>Which company a call belongs to, and what its tools may touch, comes from the signed request, never from what is said on the line.</td><td>test_tenant_comes_from_the_call_not_the_arguments<br>caller suite</td></tr>
+        <tr class="group"><td colspan="3">After the call</td></tr>
+        <tr><td>The agent said “you’re booked” and nothing was stored</td><td>The checker finds a promise with no visit behind it. The repair books the time the caller heard. If that time has gone, a person gets an urgent task to ring them: the caller is never moved to a different time without being told.</td><td>gate: lost_booking<br>test_lost_booking_is_caught_and_rebooked<br>test_lost_booking_when_the_time_is_gone_goes_to_a_person</td></tr>
+        <tr><td>The visit was stored at a different time from the one read out</td><td>Caught as a mismatch and moved back to the time the caller heard.</td><td>gate: wrong_time<br>test_wrong_time_is_caught_and_moved_back</td></tr>
+        <tr><td>The caller hangs up before booking</td><td>If they had a real job, three follow-up messages are written, spaced out (minutes apart on this demo), and they stop the moment the caller books or the office rings them. On this demo they are written and never sent.</td><td>test_followup_runs_three_steps_and_sends_each_once<br>test_followup_stops_when_the_office_called_back</td></tr>
+        <tr><td>A workflow crashes half way and is run again</td><td>Each step locks its row, checks whether it still applies, and queues its message under a key that can exist once. The second run sends nothing.</td><td>test_followup_runs_three_steps_and_sends_each_once<br>test_repair_twice_does_one_thing</td></tr>
+        <tr><td>Someone moves the visit in the calendar by hand</td><td>The calendar is compared with the bookings every five minutes. A difference opens one incident and the calendar is left alone: a person decides which one is right.</td><td>test_event_moved_by_a_person_opens_one_incident_and_is_left_alone</td></tr>
+        <tr class="group"><td colspan="3">Around the call</td></tr>
+        <tr><td>A forged request reaches the tools</td><td>Refused. Every request must carry the voice platform’s signature and be under five minutes old. A body changed after signing is refused too.</td><td>gate: requests that must be refused<br>test_body_changed_after_signing_is_refused</td></tr>
+        <tr><td>Someone rings the number all day to run up the bill</td><td>A daily allowance per caller, a daily total, a daily budget in dollars and a cap on call length. Callers who hide their number share one allowance.</td><td>test_the_daily_budget_closes_the_line_for_browser_and_phone<br>test_callers_who_withhold_their_number_share_one_allowance</td></tr>
+        <tr><td>The checker itself has a bug</td><td>It reads with an account that cannot write to bookings, so the worst it can do is be wrong in its own table.</td><td>test_the_checker_cannot_change_what_it_checks<br>test_health_fails_loudly_if_the_checker_can_write</td></tr>
+        <tr><td>What is kept about a caller</td><td>No recording and no transcript on this server. A phone caller’s number is dropped before the event is stored: two digits are kept so two calls can be told apart.</td><td>test_a_phone_callers_number_is_not_stored<br>test_transcript_is_not_stored</td></tr>
+      </tbody>
+    </table>
+    <h3 style="margin-top:1.6rem;font-size:1rem">What it does not do yet</h3>
+    <ul class="notyet">
+      <li>It does not ring a real phone. The call-back rings this browser tab. Outbound calls to phone numbers need consent records and a registered number first.</li>
+      <li>It does not send texts. Follow-ups and reminders are written and held.</li>
+      <li>It does not transfer a live call to a person. It pages someone and promises a call back, with a deadline that is tracked.</li>
+      <li>How it copes with a noisy line, a strong accent or two people talking at once has been checked by ear on a few calls, not measured.</li>
+      <li>It runs on one small computer. Nothing here has carried real customers.</li>
+    </ul>
+  </section>
+
   <p class="eyebrow" style="margin-top:3rem">How it works</p>
   <div class="how">
     <div><b>1 · SIGNED TOOLS</b><p>The agent’s tools are webhooks in n8n. Each request is checked against the voice platform’s signature before anything runs.</p></div>
@@ -315,6 +373,7 @@
     document.querySelectorAll("#companies button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === c.id)));
     if (c.hint) $("hint").textContent = c.hint;
     $("dial").hidden = !c.phone;
+    $("call-how").textContent = c.phone ? "by phone, or from your browser" : "from your browser, no phone needed";
     if (c.phone) { $("dial-link").textContent = dialable(c.phone); $("dial-link").href = "tel:" + c.phone; }
     const mins = Math.round((c.max_call_seconds || 240) / 60), per = c.calls_per_caller_per_day || 3;
     $("note-limits").textContent = `Calls end after ${spoken(mins)} minutes. ${spoken(per)[0].toUpperCase() + spoken(per).slice(1)} calls a day from one ${c.phone ? "connection or phone number" : "connection"}.`;
