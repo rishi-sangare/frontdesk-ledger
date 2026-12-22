@@ -71,7 +71,9 @@
     $("note-limits").textContent = `Both companies are made up. Calls are transcribed, so use made-up details. A call ends after ${spoken(mins)} minutes.`;
     $("fault-box").hidden = !c.faults;
     if (!c.faults) { $("fault").value = ""; describeFault(); }
-    $("issue").replaceChildren(...(c.services || []).map(s => { const o = el("option", "", s); o.value = s; return o; }));
+    const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+    $("services").replaceChildren(...(c.services || []).map(s => el("li", "", cap(s))));
+    $("zips").replaceChildren(...(c.zips || []).map(z => el("li", "", z)));
     if (!c.calls_on) status.textContent = "Calls to " + c.name + " are not switched on yet.";
     else if (!live) status.textContent = c.resting || "";
   }
@@ -413,18 +415,18 @@
 
   // ---- calling
   function idle(message) {
-    live = false; $("hang").hidden = true; button.disabled = false; button.classList.remove("live"); $("lead-go").disabled = false;
+    live = false; $("hang").hidden = true; button.disabled = false; button.classList.remove("live");
     button.lastElementChild.textContent = "Call from this browser";
     if (message !== undefined) status.textContent = message;
     feed();
   }
-  async function start(lead) {
-    button.disabled = true; $("lead-go").disabled = true; status.textContent = lead ? "Ringing you back…" : "Starting the call…";
-    myFault = lead ? "" : $("fault").value || "";
+  async function start() {
+    button.disabled = true; status.textContent = "Starting the call…";
+    myFault = $("fault").value || "";
     let call;
     try {
       const r = await fetch("/api/v1/web-call", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenant, ...(myFault ? { fault: myFault } : {}), ...(lead ? { lead } : {}) }) });
+        body: JSON.stringify({ tenant, ...(myFault ? { fault: myFault } : {}) }) });
       call = await r.json();
       if (!r.ok) return idle(call.message || "The call could not be started.");
     } catch { return idle("The call could not be started. Check your connection and try again."); }
@@ -441,24 +443,12 @@
       await client.startCall({ callId: call.call_id, accessToken: call.access_token, transport: call.transport, iceServers: call.ice_servers });
       live = true; myCall = call.call_id; latest([]); location.hash = "#live";
       button.disabled = false; button.classList.add("live"); button.lastElementChild.textContent = "Hang up";
-      status.textContent = (lead ? "It is calling you. " : "Connecting… ") + "Allow the microphone if your browser asks.";
+      status.textContent = "Connecting… Allow the microphone if your browser asks.";
     } catch { idle("The call could not connect. Allow the microphone and try again."); }
   }
   const hangUp = () => { if (live && client) { client.stopCall(); idle("Call ended."); $("hang").hidden = true; } };
   button.addEventListener("click", () => live ? hangUp() : start());
   $("hang").addEventListener("click", hangUp);
-  $("lead").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (live) return;
-    $("lead-go").disabled = true; status.textContent = "Sending the request…";
-    try {
-      const r = await fetch("/webhook/lead", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenant, issue: $("issue").value, consent: $("consent").checked, consent_text: $("consent-text").textContent }) });
-      const lead = await r.json();
-      if (!lead.ok) return idle(lead.message || "The request could not be sent.");
-      start(lead.lead);
-    } catch { idle("The request could not be sent. Try again in a minute."); }
-  });
 
   score(); feed();
   setInterval(() => { if (!document.hidden) { feed(); score(); sched(); } }, 3000);

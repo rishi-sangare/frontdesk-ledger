@@ -74,7 +74,7 @@ select { background: var(--paper); border: 1px solid #cfd4d8; border-radius: .45
 /* ---- call */
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 2.5rem; align-items: end; padding-bottom: 2.25rem; }
 .dial { display: grid; gap: .2rem; margin-bottom: 1.5rem; }
-#dial-link { font: 600 clamp(2.5rem, 6.4vw, 4.6rem)/1 var(--sans); font-stretch: 86%; letter-spacing: -.035em; color: var(--ink); text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums; justify-self: start; }
+#dial-link { font: 600 clamp(2.25rem, 4.4vw, 3.9rem)/1 var(--sans); font-stretch: 86%; letter-spacing: -.035em; color: var(--ink); text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums; justify-self: start; }
 #dial-link[href]:hover { color: var(--pine); }
 #dial-link.none { color: #b4bbc2; font-size: clamp(2rem, 4.6vw, 3.2rem); }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.1rem; }
@@ -88,6 +88,11 @@ select { background: var(--paper); border: 1px solid #cfd4d8; border-radius: .45
 .settings { border-top: 1px solid var(--rule); }
 .setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 21rem); gap: .75rem 2.5rem; align-items: center; padding: 1.15rem 0; border-bottom: 1px solid var(--rule); }
 .setting > div > label:first-child { font-weight: 600; display: block; }
+.covers-h { font-weight: 600; display: block; }
+.covers { align-items: start; }
+.tags { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; }
+.tags li { border: 1px solid var(--rule); border-radius: 999px; padding: .28rem .7rem; font-size: .86rem; background: #fff; }
+.zips li { font-variant-numeric: tabular-nums; letter-spacing: .01em; }
 .setting p, .consent { color: var(--slate); font-size: .88rem; margin-top: .15rem; }
 .consent { display: flex; gap: .5rem; align-items: flex-start; }
 .consent input { margin-top: .25rem; accent-color: var(--pine); }

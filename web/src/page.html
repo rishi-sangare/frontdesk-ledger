@@ -83,16 +83,20 @@
           </div>
           <select id="fault"><option value="">Nothing, a normal call</option></select>
         </div>
-        <form class="setting" id="lead">
+        <div class="setting covers">
           <div>
-            <label for="issue">Have it call you</label>
-            <label class="consent"><input type="checkbox" id="consent" required><span id="consent-text">You may call me back in this browser tab now. I know this is a demo and the call is transcribed.</span></label>
+            <span class="covers-h">What it can help with</span>
+            <p>Say the problem in your own words. The agent works out the kind of job.</p>
           </div>
-          <div class="pair">
-            <select id="issue" required aria-label="What the call is about"></select>
-            <button type="submit" class="quiet" id="lead-go">Call me</button>
+          <ul class="tags" id="services"></ul>
+        </div>
+        <div class="setting covers">
+          <div>
+            <span class="covers-h">ZIP codes it serves</span>
+            <p>Use one of these on a demo call. Any other ZIP is told the area isn't covered.</p>
           </div>
-        </form>
+          <ul class="tags zips" id="zips"></ul>
+        </div>
       </div>
       <div id="recent-box" hidden>
         <div class="recent-h"><h2 class="h2">Recent calls</h2><a href="#calls">All calls</a></div>

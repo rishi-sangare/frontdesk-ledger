@@ -85,7 +85,7 @@ select { background: var(--paper); border: 1px solid #cfd4d8; border-radius: .45
 /* ---- call */
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 2.5rem; align-items: end; padding-bottom: 2.25rem; }
 .dial { display: grid; gap: .2rem; margin-bottom: 1.5rem; }
-#dial-link { font: 600 clamp(2.5rem, 6.4vw, 4.6rem)/1 var(--sans); font-stretch: 86%; letter-spacing: -.035em; color: var(--ink); text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums; justify-self: start; }
+#dial-link { font: 600 clamp(2.25rem, 4.4vw, 3.9rem)/1 var(--sans); font-stretch: 86%; letter-spacing: -.035em; color: var(--ink); text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums; justify-self: start; }
 #dial-link[href]:hover { color: var(--pine); }
 #dial-link.none { color: #b4bbc2; font-size: clamp(2rem, 4.6vw, 3.2rem); }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.1rem; }
@@ -99,6 +99,11 @@ select { background: var(--paper); border: 1px solid #cfd4d8; border-radius: .45
 .settings { border-top: 1px solid var(--rule); }
 .setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 21rem); gap: .75rem 2.5rem; align-items: center; padding: 1.15rem 0; border-bottom: 1px solid var(--rule); }
 .setting > div > label:first-child { font-weight: 600; display: block; }
+.covers-h { font-weight: 600; display: block; }
+.covers { align-items: start; }
+.tags { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; }
+.tags li { border: 1px solid var(--rule); border-radius: 999px; padding: .28rem .7rem; font-size: .86rem; background: #fff; }
+.zips li { font-variant-numeric: tabular-nums; letter-spacing: .01em; }
 .setting p, .consent { color: var(--slate); font-size: .88rem; margin-top: .15rem; }
 .consent { display: flex; gap: .5rem; align-items: flex-start; }
 .consent input { margin-top: .25rem; accent-color: var(--pine); }
@@ -353,16 +358,20 @@ select { background: var(--paper); border: 1px solid #cfd4d8; border-radius: .45
           </div>
           <select id="fault"><option value="">Nothing, a normal call</option></select>
         </div>
-        <form class="setting" id="lead">
+        <div class="setting covers">
           <div>
-            <label for="issue">Have it call you</label>
-            <label class="consent"><input type="checkbox" id="consent" required><span id="consent-text">You may call me back in this browser tab now. I know this is a demo and the call is transcribed.</span></label>
+            <span class="covers-h">What it can help with</span>
+            <p>Say the problem in your own words. The agent works out the kind of job.</p>
           </div>
-          <div class="pair">
-            <select id="issue" required aria-label="What the call is about"></select>
-            <button type="submit" class="quiet" id="lead-go">Call me</button>
+          <ul class="tags" id="services"></ul>
+        </div>
+        <div class="setting covers">
+          <div>
+            <span class="covers-h">ZIP codes it serves</span>
+            <p>Use one of these on a demo call. Any other ZIP is told the area isn't covered.</p>
           </div>
-        </form>
+          <ul class="tags zips" id="zips"></ul>
+        </div>
       </div>
       <div id="recent-box" hidden>
         <div class="recent-h"><h2 class="h2">Recent calls</h2><a href="#calls">All calls</a></div>
@@ -618,7 +627,9 @@ select { background: var(--paper); border: 1px solid #cfd4d8; border-radius: .45
     $("note-limits").textContent = `Both companies are made up. Calls are transcribed, so use made-up details. A call ends after ${spoken(mins)} minutes.`;
     $("fault-box").hidden = !c.faults;
     if (!c.faults) { $("fault").value = ""; describeFault(); }
-    $("issue").replaceChildren(...(c.services || []).map(s => { const o = el("option", "", s); o.value = s; return o; }));
+    const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+    $("services").replaceChildren(...(c.services || []).map(s => el("li", "", cap(s))));
+    $("zips").replaceChildren(...(c.zips || []).map(z => el("li", "", z)));
     if (!c.calls_on) status.textContent = "Calls to " + c.name + " are not switched on yet.";
     else if (!live) status.textContent = c.resting || "";
   }
@@ -960,18 +971,18 @@ select { background: var(--paper); border: 1px solid #cfd4d8; border-radius: .45
 
   // ---- calling
   function idle(message) {
-    live = false; $("hang").hidden = true; button.disabled = false; button.classList.remove("live"); $("lead-go").disabled = false;
+    live = false; $("hang").hidden = true; button.disabled = false; button.classList.remove("live");
     button.lastElementChild.textContent = "Call from this browser";
     if (message !== undefined) status.textContent = message;
     feed();
   }
-  async function start(lead) {
-    button.disabled = true; $("lead-go").disabled = true; status.textContent = lead ? "Ringing you back…" : "Starting the call…";
-    myFault = lead ? "" : $("fault").value || "";
+  async function start() {
+    button.disabled = true; status.textContent = "Starting the call…";
+    myFault = $("fault").value || "";
     let call;
     try {
       const r = await fetch("/api/v1/web-call", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenant, ...(myFault ? { fault: myFault } : {}), ...(lead ? { lead } : {}) }) });
+        body: JSON.stringify({ tenant, ...(myFault ? { fault: myFault } : {}) }) });
       call = await r.json();
       if (!r.ok) return idle(call.message || "The call could not be started.");
     } catch { return idle("The call could not be started. Check your connection and try again."); }
@@ -988,24 +999,12 @@ select { background: var(--paper); border: 1px solid #cfd4d8; border-radius: .45
       await client.startCall({ callId: call.call_id, accessToken: call.access_token, transport: call.transport, iceServers: call.ice_servers });
       live = true; myCall = call.call_id; latest([]); location.hash = "#live";
       button.disabled = false; button.classList.add("live"); button.lastElementChild.textContent = "Hang up";
-      status.textContent = (lead ? "It is calling you. " : "Connecting… ") + "Allow the microphone if your browser asks.";
+      status.textContent = "Connecting… Allow the microphone if your browser asks.";
     } catch { idle("The call could not connect. Allow the microphone and try again."); }
   }
   const hangUp = () => { if (live && client) { client.stopCall(); idle("Call ended."); $("hang").hidden = true; } };
   button.addEventListener("click", () => live ? hangUp() : start());
   $("hang").addEventListener("click", hangUp);
-  $("lead").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (live) return;
-    $("lead-go").disabled = true; status.textContent = "Sending the request…";
-    try {
-      const r = await fetch("/webhook/lead", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenant, issue: $("issue").value, consent: $("consent").checked, consent_text: $("consent-text").textContent }) });
-      const lead = await r.json();
-      if (!lead.ok) return idle(lead.message || "The request could not be sent.");
-      start(lead.lead);
-    } catch { idle("The request could not be sent. Try again in a minute."); }
-  });
 
   score(); feed();
   setInterval(() => { if (!document.hidden) { feed(); score(); sched(); } }, 3000);

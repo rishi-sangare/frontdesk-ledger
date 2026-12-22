@@ -673,12 +673,13 @@ async def companies():
     async with pool.connection() as c:
         rows = await (await c.execute(
             "SELECT id, name, chaos, config->'services' AS services, config->>'demo_notice' AS demo_notice, "
+            "(SELECT coalesce(array_agg(z.zip ORDER BY z.zip), '{}') FROM ops.service_zips z WHERE z.tenant_id = id) AS zips, "
             "config->>'page_hint' AS hint, config->'limits' AS limits FROM ops.tenants ORDER BY (id <> %s), id",
             (os.environ.get("DEFAULT_TENANT", "brasswick"),))).fetchall()
         # "resting" is why nobody can start a call right now (today's call limit or budget), if so.
         resting = {r["id"]: await line_closed(c, r["limits"] or {}) for r in rows}
     has_key = bool(os.environ.get("RETELL_API_KEY", "").strip())
-    return [{"id": r["id"], "name": r["name"], "services": r["services"], "demo_notice": r["demo_notice"],
+    return [{"id": r["id"], "name": r["name"], "services": r["services"], "zips": r["zips"], "demo_notice": r["demo_notice"],
              "hint": r["hint"], "faults": r["chaos"], "calls_on": has_key and bool(agent_for(r["id"])),
              "phone": phone_for(r["id"]), "max_call_seconds": (r["limits"] or {}).get("max_call_seconds", 240),
              "calls_per_caller_per_day": (r["limits"] or {}).get("calls_per_caller_per_day", 3),
