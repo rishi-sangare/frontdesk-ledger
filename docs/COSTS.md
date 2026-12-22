@@ -26,9 +26,16 @@ tokens, so there is room, but a much longer prompt would raise every line above.
 
 | Way to get a number | Monthly | Per minute | Total per minute |
 |---|---|---|---|
-| Number bought from Retell (US local) | $2.00 | 1.5 cents | **9.8** |
+| The number on this demo: bought from Retell, carried by Telnyx | $2.00 | 3.0 cents, read from the bill | **11.3** |
+| Number bought from Retell, carried by Twilio | $2.00 | 1.5 cents, by the pricing page; not measured here | 9.8 |
 | Your own number over a SIP trunk | the carrier's fee, about $0.50 to $4 | Retell charges nothing; the carrier charges about 0.3 to 1 cent inbound | **about 8.6 to 9.3** |
 | US toll-free from Retell | $5.00 | 6 cents | 14.3 |
+
+The pricing page lists one telephony rate, 1.5 cents, and names Twilio. The demo's number
+came from the other carrier Retell sells (Telnyx), and its calls are billed a line called
+`us_telnyx_telephony` at 3.0 cents a minute. So a phone call on this demo costs 11.3 cents a
+minute, not the 9.8 the pricing page suggests. So far that is read from two short test calls
+to the number; it will be read again from a full call made from a handset.
 
 Tested on this account: a call over SIP reached the agent and the bill had the same three
 lines as a browser call, with no telephony line.
@@ -57,8 +64,11 @@ Cartesia voices, against 0.5 s or more for ElevenLabs v3 and v4, by Retell's own
 | Tell-1 (Retell's own) | 3.5 | +2.2 |
 | GPT-4.1 | 4.5 | +3.2 |
 
-Retell retires GPT-4.1 mini on 14 January 2027 and moves agents on it to GPT-5.6 Luna, which
-is cheaper. The agent here has not been run on that model yet.
+**What changes in January.** Retell retires GPT-4.1 mini on 14 January 2027 and moves agents
+on it to GPT-5.6 Luna, which is cheaper (about 0.7 cents a minute less). The agent here has
+not been run on that model yet. A model change is a behaviour change, so it would go through
+the difficult-caller suite ([EVALS.md](EVALS.md)) before it answers a call, not on the day
+the old model is switched off.
 
 Small add-ons, 0.5 cents a minute each: cancelling background speech, the colloquial model.
 
@@ -67,11 +77,29 @@ Small add-ons, 0.5 cents a minute each: cancelling background speech, the colloq
 | Setup | Per minute | 1,000 minutes |
 |---|---|---|
 | Cheapest that still makes sense: platform voice, GPT-5.6 Luna, own SIP trunk | about 8 cents | about $80 |
-| Today, with a Retell phone number | 9.8 cents | $98 plus $2 for the number |
-| Premium: ElevenLabs v3 Conversational, GPT-4.1, Retell number | 19.5 cents | $195 plus $2 |
+| Today, by phone on the demo's number | 11.3 cents | $113 plus $2 for the number |
+| Premium: ElevenLabs v3 Conversational, GPT-4.1, the demo's number | 21.0 cents | $210 plus $2 |
 
 The voice platform fee, 5.5 cents, is more than half of the cheap setups and does not move
 with any choice above. Below that, the only lever is a different platform or volume pricing.
+
+## What that means for a product
+
+Arithmetic from the figures above and from public price pages, not from any customer:
+
+- A small business that takes 300 minutes of calls a month would cost about $25 to serve on
+  the cheapest setup above and about $34 on today's phone setup, plus the number.
+- AI receptionist products list plans that work out at roughly 20 to 50 cents a minute
+  (for example $49 for 250 minutes, or $99 for 200), read from their public pricing pages in
+  December 2026.
+- The gap between those two is what pays for everything that is not a call: support, setup,
+  failed calls, and the people who call back when the agent cannot help.
+
+## What testing costs
+
+Simulated test conversations are billed too: each side by the message, plus one grading unit
+per conversation. The 117 played while building the difficult-caller suite came to $10.17,
+about 9 cents each. A full pass of the suite, three times over, is about $8.
 
 ## What is not in these numbers
 
