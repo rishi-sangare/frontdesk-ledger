@@ -8,7 +8,7 @@ that changes every day. It is not stored and, in the third way, not passed on at
 
 | Way | Needs | State |
 |---|---|---|
-| 1. A number bought from Retell | a payment method on the Retell account, $2 a month | gate tested with a real SIP call; not tried with a bought number |
+| 1. A number bought from Retell | a payment method on the Retell account, $2 a month | in use on the demo; tested with a SIP call to the bought number, not yet from a handset |
 | 2. Your own number, forwarded by a SIP carrier | a carrier account that can forward to a SIP address | same gate as 1, tested the same way |
 | 3. LiveKit Cloud's free US number, bridged here | a free LiveKit Cloud account, no card | written from LiveKit's documentation and unit-tested; **not yet tried on a real call** |
 
@@ -80,5 +80,8 @@ On 22 December 2026, on a Retell account with trial credit and no payment method
   stored with its company, its cost and the last two digits of the caller's number, and it
   appeared on the page as a phone call.
 
-Both were placed with a bare SIP client and no audio. A call from a real handset through a
-real carrier has not been made yet.
+Later the same day, after a payment method was added and a US number was bought from Retell
+(way 1), a SIP call to that number called the gate and was answered and stored the same way.
+
+All three were placed with a bare SIP client and no audio. A call from a real handset through
+a real carrier has not been made yet.

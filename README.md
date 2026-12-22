@@ -34,7 +34,7 @@ made-up companies. There are no clients and no production traffic here.
 | Five faults a visitor can arm on their own call | Done, tested end to end |
 | Public page: call button, fault chooser, live ledger | Done |
 | Latest call panel: each tool as it happens, then the check, then the cost split per minute | Done |
-| Gate for calls that arrive by phone (`/api/v1/inbound-call`): signed, same limits, caller's number not stored | Done, tested with a real SIP call to the agent. No phone number is attached yet |
+| Gate for calls that arrive by phone (`/api/v1/inbound-call`): signed, same limits, caller's number not stored | Done. A US number bought from Retell is attached; tested with a SIP call to that number, not yet from a handset |
 | Mirror to a calendar and a sheet (W3), off the call path, with retries | Done, tested against the built-in stand-in. The Google script has not been run yet |
 | Drift watch (W9): calendar compared with bookings every 5 minutes | Done, tested against the stand-in |
 | Owner messages (W11): call summaries, "needs a person", daily digest | Queue done and tested. Telegram delivery not tried: no bot connected yet |
@@ -197,10 +197,10 @@ The path is three steps on purpose. A caller is waiting while it runs. If the da
 function fails, the agent gets a sentence offering a call-back and a person gets a task. It
 never gets an error page.
 
-The demo is called from a browser. A phone number can be put in front of the same agent in
-three ways, one of them free and without a card: see [docs/PHONE.md](docs/PHONE.md). The
-gate that phone calls pass through has been tested with a real SIP call, not yet from a
-handset.
+The demo can be called from a browser or by phone: the page shows the number while one is
+attached. A phone number can be put in front of the same agent in three ways, one of them
+free and without a card: see [docs/PHONE.md](docs/PHONE.md). The gate that phone calls pass
+through has been tested with a SIP call to the attached number, not yet from a handset.
 
 ## Run it
 
