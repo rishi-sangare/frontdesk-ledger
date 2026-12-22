@@ -54,6 +54,16 @@ def test_booking_is_mirrored_without_anything_personal(off):
     assert off.execute("SELECT count(*) AS n FROM ops.receipts").fetchone()["n"] == 2
 
 
+def test_mirrored_title_is_written_for_a_person(off):
+    book(off, "call_m9")
+    b = off.execute("UPDATE ops.bookings SET job_type = 'water_heater' RETURNING ref, tenant_id, crew_id").fetchone()
+    crew = off.execute("SELECT name FROM ops.crews WHERE tenant_id = %s AND id = %s",
+                       (b["tenant_id"], b["crew_id"])).fetchone()["name"]
+    row = claim(off)[0]
+    assert row["payload"]["title"] == f"Water heater visit {b['ref']} ({crew})"
+    assert row["payload"]["job_type"] == "water_heater"            # the data itself is unchanged
+
+
 def test_nothing_is_claimed_until_a_mirror_is_configured(off):
     off.execute("DELETE FROM ops.settings")
     book(off, "call_m2")
