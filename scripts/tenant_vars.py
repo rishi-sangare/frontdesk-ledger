@@ -50,6 +50,7 @@ def load(path) -> dict:
 
 def dynamic_variables(tenant: dict) -> dict:
     """Every value must be a string: Retell rejects anything else."""
+    front_desk = ((tenant.get("agent") or {}).get("front_desk_name") or "").strip()
     return {
         "tenant_id": tenant["id"],
         "company_name": tenant["name"],
@@ -64,6 +65,7 @@ def dynamic_variables(tenant: dict) -> dict:
         "gas_smell_line": " ".join(tenant["emergencies"].get("gas_smell", "Not used by this company.").split()),
         "emergency_line": " ".join(next(iter(tenant["emergencies"].values())).split()),
         # Replaced per call when the front desk is calling a website lead back.
-        "greeting": f"Thanks for calling {tenant['name']}.",
+        "front_desk_name": front_desk or "the front desk",
+        "greeting": f"Thanks for calling {tenant['name']}" + (f", this is {front_desk}." if front_desk else "."),
         "lead_note": "This is an ordinary inbound call. The caller rang you.",
     }

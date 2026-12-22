@@ -3,8 +3,8 @@
 id: brasswick
 name: Brasswick Plumbing & Heating
 demo_notice: >-
-  This is a demo line for a company that does not exist. The call is transcribed.
-  Please don't share real personal details.
+  Quick heads-up: this is a demo line for a made-up company, and the call is transcribed,
+  so please use made-up details.
 timezone: America/New_York
 ref_prefix: BW
 chaos: true            # fault injection is allowed for this tenant
@@ -58,7 +58,10 @@ emergencies:
     I can't book a visit for a gas smell.
 
 limits:
-  calls_per_caller_per_day: 3
+  calls_per_caller_per_day: 6
   calls_per_day: 60
   daily_budget_usd: 5
-  max_call_seconds: 240
+  max_call_seconds: 480
+
+agent:
+  front_desk_name: Maya        # the name the agent answers with. It says it is an AI if asked.

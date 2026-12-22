@@ -106,10 +106,37 @@ def test_post_call_fields_are_valid():
 
 def test_public_line_limits():
     a = BUILT["agent"]
-    assert 60000 <= a["max_call_duration_ms"] <= 240000
+    assert 60000 <= a["max_call_duration_ms"] <= 600000
     assert a["end_call_after_silence_ms"] >= 10000
     tenant = yaml.safe_load((ROOT / "tenants" / "brasswick.yaml").read_text())
     assert a["max_call_duration_ms"] == tenant["limits"]["max_call_seconds"] * 1000
+
+
+def test_voice_settings_reach_the_agent_and_a_company_can_override_them(monkeypatch):
+    real = yaml.safe_load
+
+    def with_voice(text):
+        doc = real(text)
+        if isinstance(doc, dict) and "voice_id" in doc and "model" in doc:
+            doc["voice"] = {"enable_backchannel": True, "responsiveness": 0.9}
+        if isinstance(doc, dict) and doc.get("id") == "wrenlow":
+            doc["agent"]["voice"] = {"responsiveness": 0.7}
+        return doc
+
+    monkeypatch.setattr(deploy_agent.yaml, "safe_load", with_voice)
+    monkeypatch.setattr(tenant_vars.yaml, "safe_load", with_voice)
+    a, b = (deploy_agent.build("https://desk.example.test", t)["agent"] for t in ("brasswick", "wrenlow"))
+    assert a["enable_backchannel"] is True and a["responsiveness"] == 0.9
+    assert b["enable_backchannel"] is True and b["responsiveness"] == 0.7
+
+
+def test_the_agent_gives_a_name_and_owns_up_to_being_an_ai():
+    for tenant_id in deploy_agent.tenant_ids():
+        llm = deploy_agent.build("https://desk.example.test", tenant_id)["llm"]
+        name = llm["default_dynamic_variables"]["front_desk_name"]
+        assert name and llm["default_dynamic_variables"]["greeting"].endswith(f"this is {name}.")
+        assert "say you're an AI assistant" in llm["general_prompt"]
+        assert "made-up" in llm["default_dynamic_variables"]["demo_notice"]
 
 
 def test_no_secrets_in_the_payload():

@@ -10,9 +10,13 @@ model:
   temperature: 0
 start_speaker: agent
 begin_message: "{{greeting}} {{demo_notice}} How can I help?"
-max_call_duration_ms: 240000        # 4 minutes on the public line
+max_call_duration_ms: 480000        # 8 minutes on the public line
 end_call_after_silence_ms: 20000
 data_storage_setting: everything_except_pii
 post_call_analysis_model: gpt-4.1-mini
 webhook_events: [call_started, call_ended, call_analyzed, transfer_started, transfer_bridged, transfer_cancelled, transfer_ended]
+# How the agent sounds and takes turns. Every key under `voice:` is sent to Retell as it is
+# (names and ranges: docs.retellai.com/api-references/create-agent). A company can override
+# any of them under `agent: voice:` in its tenant file.
+voice: {}
 default_tenant: brasswick           # used for the agent's fallback variables if the inbound gate is down

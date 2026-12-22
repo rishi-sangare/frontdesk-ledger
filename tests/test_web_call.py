@@ -44,7 +44,7 @@ def test_starts_a_call_with_the_tenant_facts(client, db):
     r = start(client)
     assert r.status_code == 200
     body = r.json()
-    assert body["call_id"] == "call_1" and body["access_token"] == "tok" and body["max_seconds"] == 240
+    assert body["call_id"] == "call_1" and body["access_token"] == "tok" and body["max_seconds"] == 480
     assert "key_test_only" not in r.text
     key, payload = client.sent[0]
     assert key == "key_test_only" and payload["agent_id"] == "agent_test"
@@ -57,11 +57,13 @@ def test_starts_a_call_with_the_tenant_facts(client, db):
     assert "203.0.113.7" not in str(row)
 
 
-def test_three_calls_per_visitor_per_day(client):
-    assert [start(client).status_code for _ in range(4)] == [200, 200, 200, 429]
+def test_calls_per_visitor_per_day(client, db):
+    limit = db.execute("SELECT (config#>>'{limits,calls_per_caller_per_day}')::int AS n FROM ops.tenants WHERE id = %s",
+                       (TENANT,)).fetchone()["n"]
+    assert [start(client).status_code for _ in range(limit + 1)] == [200] * limit + [429]
     assert start(client).json()["error"] == "visitor_limit"
     assert start(client, ip="203.0.113.99").status_code == 200      # someone else is not affected
-    assert len(client.sent) == 4
+    assert len(client.sent) == limit + 1
 
 
 def test_daily_total(client, db):
@@ -121,7 +123,7 @@ def test_lead_call_back_opens_with_the_reason_and_works_once(client, db):
 def test_an_ordinary_call_says_it_is_inbound(client):
     start(client, ip="203.0.113.22")
     v = client.sent[-1][1]["retell_llm_dynamic_variables"]
-    assert v["greeting"] == "Thanks for calling Brasswick Plumbing & Heating." and "inbound" in v["lead_note"]
+    assert v["greeting"] == "Thanks for calling Brasswick Plumbing & Heating, this is Maya." and "inbound" in v["lead_note"]
 
 
 @pytest.fixture()

@@ -101,6 +101,8 @@ def build(webhook_base: str, tenant_id: str | None = None) -> dict:
         "data_storage_setting": settings["data_storage_setting"],
         "post_call_analysis_model": settings["post_call_analysis_model"],
         "post_call_analysis_data": yaml.safe_load((AGENT / "analysis.yaml").read_text())["fields"],
+        # Voice and turn-taking settings, the shared ones first, then this company's own.
+        **(settings.get("voice") or {}), **(own.get("voice") or {}),
     }
     return {"tenant": tenant_id, "llm": llm, "agent": agent, "build_hash": variables["build_hash"]}
 

@@ -4,8 +4,8 @@
 id: wrenlow
 name: Wrenlow Legal
 demo_notice: >-
-  This is a demo line for a law firm that does not exist. The call is transcribed.
-  Please don't share real personal details, and nothing said here is legal advice.
+  Quick heads-up: this is a demo line for a made-up law firm, and the call is transcribed,
+  so please use made-up details. Nothing said here is legal advice.
 timezone: America/New_York
 ref_prefix: WL
 chaos: true
@@ -53,12 +53,13 @@ emergencies:
     If you are in danger right now, hang up and call 911. I can't help with that on this line.
 
 limits:
-  calls_per_caller_per_day: 3
+  calls_per_caller_per_day: 6
   calls_per_day: 60
   daily_budget_usd: 5
-  max_call_seconds: 240
+  max_call_seconds: 480
 
 agent:
   agent_name: Front Desk Ledger, law intake (demo)
   voice_id: retell-Nico
+  front_desk_name: Daniel
   job_types: "landlord_tenant, estate, business, contract or general."
