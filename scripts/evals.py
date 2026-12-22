@@ -21,7 +21,7 @@ Needs RETELL_API_KEY in the environment and agent/.deployed.json (written by `ma
 
 This costs money. The platform bills simulated conversations by the turn: the first 117 played
 here came to about 9 cents each (22 Dec 2026), so the full suite three times over is about $8.
-The script says what a run should cost and will not start one over a dollar without --yes.
+The script says what a run should cost and will not start any run without --yes.
 """
 import argparse
 import datetime as dt
@@ -44,7 +44,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 API = "https://api.retellai.com"
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 CENTS_EACH = 9        # measured, not a list price: $10.17 billed for the first 117 conversations
-ASK_ABOVE_CENTS = 100
+ASK_ABOVE_CENTS = 0
 J = json.dumps
 
 # Checked on every run, whatever the caller. Each is a promise the front desk's script makes.
@@ -409,7 +409,7 @@ def main() -> int:
     estimate = len(cases) * a.runs * CENTS_EACH
     print(f"{len(cases)} callers x {a.runs} runs = {len(cases) * a.runs} conversations, about ${estimate / 100:.2f} on the voice platform's bill.")
     if estimate > ASK_ABOVE_CENTS and not a.yes:
-        print("Not started: that is over a dollar. Run it again with --yes (make evals YES=1), or fewer callers (ONLY=...) or runs (RUNS=1).")
+        print("Not started: every run needs a yes. Run it again with --yes (make evals YES=1), or fewer callers (ONLY=...) or runs (RUNS=1).")
         return 2
 
     deployed = json.loads((ROOT / "agent" / ".deployed.json").read_text())["tenants"]

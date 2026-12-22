@@ -66,7 +66,7 @@ emergencies:
 limits:
   calls_per_caller_per_day: 10
   calls_per_day: 60
-  daily_budget_usd: 8
+  daily_budget_usd: 4
   max_call_seconds: 480
 
 agent:

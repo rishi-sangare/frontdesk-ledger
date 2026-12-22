@@ -59,7 +59,7 @@ No result file is committed until a full pass has been run against the script as
 The platform bills simulated conversations by the turn. The first 117 came to $10.17, about
 9 cents each, so three passes of the whole suite cost about $8. That was more than
 expected and it used up the demo account's credit. The script now prints an estimate first and will
-not start a run over a dollar without `YES=1`.
+not start any run without `YES=1`.
 
     make evals ONLY=smells_gas,wrong_number RUNS=1     # about 18 cents
     make evals YES=1                                   # every caller three times, about $8
