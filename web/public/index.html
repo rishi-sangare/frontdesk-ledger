@@ -295,7 +295,10 @@
     : /telephony|twilio|telnyx|sip|phone/.test(p) ? "phone line"
     : /gpt|claude|gemini|llm|tell/.test(p) ? "language model (" + words(p) + ")" : words(p));
   const cents = (n) => (n >= 10 ? n.toFixed(1) : n.toFixed(2)).replace(/\.?0+$/, "") + "¢";
-  const perMinute = (c) => c.cost_cents != null && c.duration_ms > 5000 ? c.cost_cents / (c.duration_ms / 60000) : null;
+  // Per minute: the sum of the platform's own unit prices when it gave them. Otherwise cost
+  // divided by length, and only for a call long enough for that to mean something.
+  const perMinute = (c) => (c.cost_parts || []).length ? c.cost_parts.reduce((n, p) => n + p.cents_per_minute, 0)
+    : c.cost_cents != null && c.duration_ms > 30000 ? c.cost_cents / (c.duration_ms / 60000) : null;
   const dialable = (n) => { const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(n || ""); return m ? `+1 (${m[1]}) ${m[2]}-${m[3]}` : n; };
   const spoken = (n) => ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] || String(n);
 
@@ -441,6 +444,8 @@
       // The latest-call panel always looks at every kind of call, whatever the filter says.
       const all = origin || PINNED ? (await (await fetch("/api/v1/calls?limit=100")).json()).calls : data.calls;
       latest(all);
+      // Opened as /#latest (for showing a call as it happens): go there once the page has its height.
+      if (firstPaint && location.hash === "#latest") $("latest").scrollIntoView({ block: "start" });
       firstPaint = false;
     } catch { /* keep what is on screen */ }
   }
