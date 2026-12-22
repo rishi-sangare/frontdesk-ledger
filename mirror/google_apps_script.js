@@ -1,8 +1,8 @@
 /**
  * Front Desk Ledger: the Google side of the mirror.
  *
- * Paste this into a Google Sheet (Extensions > Apps Script), set the three values below, and
- * deploy it as a web app. docs/MIRROR.md walks through it.
+ * Paste this into a Google Sheet (Extensions > Apps Script), set the calendar id below, add the
+ * secret as a script property, and deploy it as a web app. docs/MIRROR.md walks through it.
  *
  * The mirror workflow in n8n (W3) posts one booking at a time here. This script writes it to
  * the sheet and the calendar, reads back what it wrote, and answers with that. The drift
@@ -11,14 +11,17 @@
  * No name, phone number or address is ever sent here. A row is: reference, status, start,
  * end, crew, job type, ZIP.
  */
-const SECRET = 'paste MIRROR_SECRET from your .env here';
+// The shared secret is not written in this file. Set it once under Project Settings >
+// Script properties, as a property named SECRET, with the value of MIRROR_SECRET from your .env.
+// Until it is set, every request is refused.
 const CALENDAR_ID = 'paste the calendar id here';   // Calendar settings > Integrate calendar
 const SHEET_NAME = 'Bookings';
 const HEADERS = ['Reference', 'Status', 'Start', 'End', 'Crew', 'Job', 'ZIP', 'Updated'];
 
 function doPost(e) {
   try {
-    if (!e.parameter.secret || e.parameter.secret !== SECRET) return json({ ok: false, error: 'unauthorized' });
+    const secret = PropertiesService.getScriptProperties().getProperty('SECRET');
+    if (!secret || !e.parameter.secret || e.parameter.secret !== secret) return json({ ok: false, error: 'unauthorized' });
     const p = JSON.parse(e.postData.contents);
     if (p.action === 'list') return json(list());
     if (!p.ref || (p.kind !== 'calendar' && p.kind !== 'sheet')) return json({ ok: false, error: 'kind and ref are required' });

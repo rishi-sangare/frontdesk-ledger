@@ -27,8 +27,10 @@ project, no service account and no OAuth client to set up.
    Viewer**.
 4. In the sheet: **Extensions > Apps Script**. Delete what is there and paste the whole of
    [`mirror/google_apps_script.js`](../mirror/google_apps_script.js).
-5. At the top of the script set `SECRET` to the value of `MIRROR_SECRET` in your `.env`
-   (`make workflows` creates it) and `CALENDAR_ID` to the id from step 2.
+5. At the top of the script set `CALENDAR_ID` to the id from step 2. Then open **Project
+   Settings** (the gear on the left), and under **Script properties** add a property named
+   `SECRET` with the value of `MIRROR_SECRET` from your `.env` (`make workflows` creates it).
+   The secret is kept out of the script's source, and the script refuses everything until it is set.
 6. **Deploy > New deployment > Web app.** Execute as: **Me**. Who has access: **Anyone**.
    Google asks you to authorise the script for your calendar and sheet. Copy the web app URL.
 7. In `.env` set:
