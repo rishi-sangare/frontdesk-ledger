@@ -7,271 +7,507 @@
 <meta name="description" content="An AI receptionist that answers the phone and books visits, and a separate check of everything it promised on each call.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@85..100,400..700&display=swap" rel="stylesheet">
 <style>
 :root {
-  --ground: #f1f3f6; --surface: #ffffff; --ink: #0f1a2a; --muted: #566275; --faint: #8390a3; --line: #dce1e9;
-  --blue: #2347d9; --blue-dark: #1a37ad;
-  --green: #11734a; --green-bg: #e4f4ec; --red: #b93815; --red-bg: #fcebe5;
-  --teal: #0b6b80; --teal-bg: #e1f2f6; --amber: #8a5a00; --amber-bg: #fbf0d9;
-  --display: "Bricolage Grotesque", "Figtree", system-ui, sans-serif;
-  --text: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --paper: #ffffff; --wash: #f6f7f7; --ink: #14181c; --slate: #56606a; --faint: #8a929b;
+  --rule: #e3e6e9; --rule-soft: #eef0f2;
+  --pine: #0b5d4b; --pine-dark: #084739; --pine-tint: #e5f1ed;
+  --red: #b8321a; --red-tint: #fbeae5; --blue: #1d5bbf; --blue-tint: #e6eefb; --amber: #855600; --amber-tint: #faf0d8;
+  --sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 * { box-sizing: border-box; }
 html { font-size: 16px; }
-body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1rem/1.5 var(--text); -webkit-font-smoothing: antialiased; }
-h1, h2, p, ol, ul { margin: 0; }
-a { color: var(--blue); }
-button, select, input { font: inherit; }
-:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 45%, transparent); outline-offset: 2px; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 .9375rem/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+h1, h2, p, ol, ul, dl, dd { margin: 0; }
+a { color: var(--pine); text-underline-offset: 2px; }
+button, select, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--pine); outline-offset: 2px; border-radius: .25rem; }
 [hidden] { display: none !important; }
+.ico { width: 1.1rem; height: 1.1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ico circle { fill: currentColor; }
 
-.app { display: grid; grid-template-columns: 15rem minmax(0, 1fr); min-height: 100vh; }
-.side { background: var(--ink); color: #c9d2e0; padding: 1.5rem 1rem; display: flex; flex-direction: column; gap: 1.75rem; position: sticky; top: 0; height: 100vh; }
-.brand { font: 600 1.15rem/1.2 var(--display); color: #fff; text-decoration: none; padding: 0 .75rem; letter-spacing: -.01em; }
-#nav { display: grid; gap: .15rem; }
-#nav a { display: flex; align-items: center; justify-content: space-between; padding: .6rem .75rem; border-radius: .5rem; color: #c9d2e0; text-decoration: none; font-weight: 500; }
-#nav a:hover { background: rgba(255, 255, 255, .07); color: #fff; }
-#nav a[aria-current="page"] { background: #fff; color: var(--ink); }
-.side-foot { margin-top: auto; padding: 0 .75rem; font-size: .82rem; color: #8f9bb0; display: grid; gap: .35rem; }
-.livedot { width: .55rem; height: .55rem; border-radius: 50%; background: #3ddc97; display: inline-block; animation: pulse 1.4s ease-in-out infinite; }
+/* ---- frame */
+.app { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); min-height: 100vh; }
+.side { background: var(--wash); border-right: 1px solid var(--rule); padding: .75rem; display: flex; flex-direction: column; gap: 1.25rem; position: sticky; top: 0; height: 100vh; }
+main { padding: 2.25rem clamp(1.25rem, 4vw, 3.25rem) 4rem; max-width: 74rem; width: 100%; }
 
-main { padding: 2.5rem clamp(1.25rem, 4vw, 3.5rem) 4rem; max-width: 68rem; width: 100%; }
-h1 { font: 600 clamp(1.7rem, 3.2vw, 2.2rem)/1.15 var(--display); letter-spacing: -.02em; }
-.sub { color: var(--muted); max-width: 62ch; margin-top: .6rem; font-size: 1.05rem; }
-.h2 { font: 600 1.2rem/1.3 var(--display); margin-top: 2.5rem; }
-.fine { color: var(--faint); font-size: .86rem; margin-top: .9rem; max-width: 70ch; }
-.label { color: var(--muted); font-size: .9rem; font-weight: 500; }
-.vh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; margin-bottom: 1.5rem; }
-.meta { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; color: var(--muted); font-size: .92rem; }
+.co { position: relative; }
+.co summary { display: flex; align-items: center; gap: .65rem; padding: .5rem; border-radius: .5rem; cursor: pointer; list-style: none; }
+.co summary::-webkit-details-marker { display: none; }
+.co summary:hover, .co[open] summary { background: #eceeef; }
+.mark { width: 2rem; height: 2rem; flex: none; border-radius: .45rem; background: var(--ink); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: .78rem; letter-spacing: .02em; }
+.co-name { display: grid; min-width: 0; line-height: 1.25; flex: 1; }
+.co-name b { font-weight: 600; font-size: .9rem; line-height: 1.2; }
+.co-name small { color: var(--slate); font-size: .8rem; }
+.chev { color: var(--faint); }
+.co-menu { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + .3rem); min-width: 15rem; background: var(--paper); border: 1px solid var(--rule); border-radius: .6rem; padding: .3rem; box-shadow: 0 12px 32px -12px rgba(20, 24, 28, .28); display: grid; gap: .1rem; }
+.co-menu button { display: flex; align-items: center; gap: .65rem; width: 100%; text-align: left; border: 0; background: none; padding: .45rem .5rem; border-radius: .4rem; cursor: pointer; font-weight: 500; }
+.co-menu button:hover { background: var(--wash); }
+.co-menu button .ico { margin-left: auto; color: var(--pine); visibility: hidden; }
+.co-menu button[aria-pressed="true"] .ico { visibility: visible; }
+.co-menu .mark { width: 1.6rem; height: 1.6rem; font-size: .68rem; border-radius: .35rem; }
+
+#nav { display: grid; gap: .1rem; }
+.nav-h { color: var(--faint); font-size: .78rem; font-weight: 500; padding: .9rem .6rem .3rem; }
+.nav-h:first-child { padding-top: 0; }
+#nav a { display: flex; align-items: center; gap: .65rem; padding: .45rem .6rem; border-radius: .45rem; color: var(--slate); text-decoration: none; font-weight: 500; }
+#nav a:hover { background: #eceeef; color: var(--ink); }
+#nav a[aria-current="page"] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--rule), 0 1px 2px rgba(20, 24, 28, .06); }
+#nav a[aria-current="page"] .ico { color: var(--pine); }
+#nav .livedot { margin-left: auto; }
+.side-foot { margin-top: auto; padding: 0 .6rem .4rem; font-size: .8rem; color: var(--faint); display: grid; gap: .4rem; }
+.health { display: flex; align-items: center; gap: .5rem; color: var(--slate); text-decoration: none; font-weight: 500; }
+.health:hover { color: var(--ink); }
+.pip { width: .5rem; height: .5rem; border-radius: 50%; background: var(--faint); flex: none; display: inline-block; }
+.pip.ok { background: #1c9a6c; }
+.pip.warn { background: #d08a00; }
+.livedot { width: .5rem; height: .5rem; border-radius: 50%; background: #1c9a6c; display: inline-block; animation: pulse 1.4s ease-in-out infinite; }
+
+/* ---- shared */
+.vh { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem 2rem; margin-bottom: 2rem; }
+h1 { font: 600 1.6rem/1.2 var(--sans); letter-spacing: -.02em; font-stretch: 92%; }
+.sub { color: var(--slate); max-width: 64ch; margin-top: .35rem; }
+.h2 { font: 600 1.1rem/1.3 var(--sans); letter-spacing: -.01em; margin: 3rem 0 .9rem; }
+.h3 { font: 500 .85rem/1.3 var(--sans); color: var(--slate); margin-bottom: .9rem; }
+.fine { color: var(--faint); font-size: .84rem; margin-top: 1.1rem; max-width: 76ch; }
+.label { color: var(--slate); font-size: .9rem; font-weight: 500; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1.1rem; color: var(--slate); margin-top: .35rem; }
 .meta span { display: inline-flex; align-items: center; gap: .45rem; }
-.empty { background: var(--surface); border: 1px dashed var(--line); border-radius: .75rem; padding: 2.5rem 1.5rem; text-align: center; color: var(--muted); }
-
-.seg { display: inline-flex; background: #e3e7ee; border-radius: .6rem; padding: .2rem; gap: .2rem; margin-top: 1.5rem; }
-.vh .seg { margin-top: 0; }
-.seg button { border: 0; background: transparent; color: var(--muted); padding: .45rem .9rem; border-radius: .45rem; font-weight: 500; cursor: pointer; }
-.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(15, 26, 42, .12); }
-
-.callcard { margin-top: 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
-.callcard > div { padding: 1.75rem; display: grid; gap: .6rem; align-content: start; }
-.callcard .browser { border-left: 1px solid var(--line); }
-.callcard .dial[hidden] + .browser { border-left: 0; grid-column: 1 / -1; }
-#dial-link { font: 600 clamp(2rem, 5.2vw, 3.4rem)/1.05 var(--display); letter-spacing: -.03em; color: var(--ink); text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
-#dial-link:hover { color: var(--blue); }
-#call { justify-self: start; background: var(--blue); color: #fff; border: 0; border-radius: .6rem; padding: .8rem 1.25rem; font-weight: 600; cursor: pointer; }
-#call:hover { background: var(--blue-dark); }
-#call.live { background: var(--red); }
-#call:disabled, .quiet:disabled { opacity: .55; cursor: default; }
-#status { color: var(--muted); font-size: .92rem; min-height: 1.4em; }
-
-.options { margin-top: 1rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-.opt { background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem 1.5rem; display: grid; gap: .6rem; align-content: start; }
-.opt > label:first-child { font-weight: 600; }
-.opt .fine { margin-top: 0; color: var(--muted); }
-select { width: 100%; background: var(--surface); color: var(--ink); border: 1px solid #c3cad6; border-radius: .5rem; padding: .6rem .7rem; }
-.row { display: flex; gap: .6rem; }
-.row select { flex: 1; min-width: 0; }
-.quiet { background: var(--surface); color: var(--ink); border: 1px solid #c3cad6; border-radius: .5rem; padding: .6rem 1rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.empty { color: var(--slate); padding: 2.5rem 0; border-top: 1px solid var(--rule); }
+select { background: var(--paper); border: 1px solid #cfd4d8; border-radius: .45rem; padding: .5rem .65rem; width: 100%; min-width: 0; }
+.quiet { background: var(--paper); border: 1px solid #cfd4d8; border-radius: .45rem; padding: .5rem .9rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .quiet:hover { border-color: var(--ink); }
+.quiet.sq { padding: .5rem .75rem; }
 .hang { color: var(--red); border-color: var(--red); }
-.consent { display: flex; gap: .55rem; align-items: flex-start; color: var(--muted); font-size: .86rem; }
-.consent input { margin-top: .2rem; }
+#call:disabled, .quiet:disabled { opacity: .5; cursor: default; }
 
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; padding: 1.5rem; }
-.card h2 { font: 600 1rem/1.3 var(--text); color: var(--muted); margin-bottom: 1rem; }
-.live-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
-.steps { list-style: none; padding: 0; display: grid; gap: .1rem; }
-.steps li { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr) auto; gap: .8rem; align-items: baseline; padding: .5rem 0; border-top: 1px solid #eef1f5; }
-.steps li:first-child { border-top: 0; }
-.dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--green); display: inline-block; transform: translateY(-.05rem); }
+/* ---- call */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 2.5rem; align-items: end; padding-bottom: 2.25rem; }
+.dial { display: grid; gap: .2rem; margin-bottom: 1.5rem; }
+#dial-link { font: 600 clamp(2.5rem, 6.4vw, 4.6rem)/1 var(--sans); font-stretch: 86%; letter-spacing: -.035em; color: var(--ink); text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums; justify-self: start; }
+#dial-link[href]:hover { color: var(--pine); }
+#dial-link.none { color: #b4bbc2; font-size: clamp(2rem, 4.6vw, 3.2rem); }
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.1rem; }
+#call { display: inline-flex; align-items: center; gap: .55rem; background: var(--pine); color: #fff; border: 0; border-radius: .5rem; padding: .7rem 1.15rem .7rem 1rem; font-weight: 600; cursor: pointer; }
+#call:hover { background: var(--pine-dark); }
+#call.live { background: var(--red); }
+#status { color: var(--slate); min-height: 1.5em; }
+.facts { border-left: 1px solid var(--rule); padding-left: 1.75rem; display: grid; gap: 1rem; }
+.facts dt { color: var(--slate); font-size: .84rem; }
+.facts dd { font-weight: 600; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.settings { border-top: 1px solid var(--rule); }
+.setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 21rem); gap: .75rem 2.5rem; align-items: center; padding: 1.15rem 0; border-bottom: 1px solid var(--rule); }
+.setting > div > label:first-child { font-weight: 600; display: block; }
+.setting p, .consent { color: var(--slate); font-size: .88rem; margin-top: .15rem; }
+.consent { display: flex; gap: .5rem; align-items: flex-start; }
+.consent input { margin-top: .25rem; accent-color: var(--pine); }
+.pair { display: flex; gap: .5rem; }
+
+.recent-h { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin: 2.5rem 0 .4rem; }
+.recent-h .h2 { margin: 0; }
+.recent-h a { font-size: .88rem; font-weight: 500; }
+#recent .entry:first-child { border-top-color: var(--rule); }
+
+/* ---- live call */
+.live-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 3rem; align-items: start; border-top: 1px solid var(--rule); padding-top: 1.5rem; }
+.steps { list-style: none; padding: 0; }
+.steps li { display: grid; grid-template-columns: .9rem minmax(0, 1fr) auto; gap: .9rem; align-items: baseline; padding: .42rem 0; position: relative; }
+.steps li:not(:last-child)::before { content: ""; position: absolute; left: calc(.45rem - .5px); top: 1.45rem; bottom: -.45rem; width: 1px; background: var(--rule); }
+.dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--pine); display: inline-block; justify-self: center; position: relative; z-index: 1; }
 .dot.bad { background: var(--red); }
-.dot.wait { background: transparent; border: 2px solid var(--faint); animation: pulse 1.4s ease-in-out infinite; }
-.steps .ms { color: var(--faint); font-size: .86rem; font-variant-numeric: tabular-nums; }
-.cost .big { font: 600 2.6rem/1 var(--display); letter-spacing: -.03em; display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
-.cost .big span { font: 400 .95rem/1.3 var(--text); color: var(--muted); letter-spacing: 0; }
+.dot.wait { background: var(--paper); box-shadow: inset 0 0 0 2px var(--faint); animation: pulse 1.4s ease-in-out infinite; }
+.steps .ms { color: var(--faint); font-size: .84rem; font-variant-numeric: tabular-nums; }
+.cost { border-left: 1px solid var(--rule); padding-left: 2rem; }
+.cost h2 { font: 500 .85rem/1.3 var(--sans); color: var(--slate); margin-bottom: .9rem; }
+.cost .big { font: 600 2.6rem/1 var(--sans); font-stretch: 88%; letter-spacing: -.03em; display: flex; align-items: baseline; gap: .55rem; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.cost .big span { font: 400 .9rem/1.3 var(--sans); color: var(--slate); letter-spacing: 0; }
 .cost ul { list-style: none; padding: 0; margin-top: 1.1rem; }
-.cost li { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem 0; border-top: 1px solid #eef1f5; color: var(--muted); font-size: .94rem; }
+.cost li { display: flex; justify-content: space-between; gap: 1rem; padding: .35rem 0; color: var(--slate); }
 .cost li b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cost li.total { color: var(--ink); font-weight: 600; border-top-color: var(--line); }
+.cost li.total { color: var(--ink); font-weight: 600; border-top: 1px solid var(--rule); margin-top: .35rem; padding-top: .6rem; }
 .cost li.total b { font-weight: 600; }
-.cost p { color: var(--muted); }
-
-.promise { margin-top: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem 1.5rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: .4rem 1.5rem; align-items: start; }
-.promise small { display: block; color: var(--muted); font-size: .86rem; font-weight: 500; margin-bottom: .2rem; }
+.cost p { color: var(--slate); }
+#latest-promises { margin-top: 2rem; }
+.promise { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 7.5rem; gap: .35rem 2rem; align-items: start; border-top: 1px solid var(--rule); padding: 1.15rem 0; }
+.promise small { display: block; color: var(--slate); font-size: .84rem; margin-bottom: .15rem; }
 .promise .none { color: var(--red); font-weight: 600; }
-.promise .why { grid-column: 1 / -1; color: var(--muted); font-size: .92rem; padding-top: .7rem; border-top: 1px solid #eef1f5; }
-.stamp { display: inline-block; padding: .3rem .75rem; border-radius: 2rem; font-weight: 600; font-size: .9rem; white-space: nowrap; background: #e8ebf0; color: var(--muted); }
-.stamp.kept { background: var(--green-bg); color: var(--green); }
-.stamp.repaired { background: var(--teal-bg); color: var(--teal); }
-.stamp.broken, .stamp.mismatch, .stamp.unreported_action { background: var(--red-bg); color: var(--red); }
-.stamp.person { background: var(--amber-bg); color: var(--amber); }
+.promise .stamp { justify-self: end; }
+.promise .why { grid-column: 1 / -1; color: var(--slate); font-size: .88rem; }
+.stamp { display: inline-flex; align-items: center; gap: .4rem; padding: .16rem .55rem; border-radius: .35rem; font-weight: 600; font-size: .82rem; white-space: nowrap; background: #edeff1; color: var(--slate); }
+.stamp::before { content: ""; width: .4rem; height: .4rem; border-radius: 50%; background: currentColor; }
+.stamp.kept { background: var(--pine-tint); color: var(--pine); }
+.stamp.repaired { background: var(--blue-tint); color: var(--blue); }
+.stamp.broken, .stamp.mismatch, .stamp.unreported_action { background: var(--red-tint); color: var(--red); }
+.stamp.person { background: var(--amber-tint); color: var(--amber); }
 .stamp.fresh { animation: land .45s cubic-bezier(.2, 1.4, .4, 1); }
-.repair { margin-top: .6rem; padding: .8rem 1.5rem; border-radius: .75rem; background: var(--teal-bg); color: var(--teal); font-size: .94rem; }
-.repair.open { background: var(--amber-bg); color: var(--amber); }
+.repair { padding: .7rem .9rem; border-radius: .45rem; background: var(--blue-tint); color: var(--blue); font-size: .9rem; margin-bottom: .75rem; }
+.repair.open { background: var(--amber-tint); color: var(--amber); }
 .repair b { margin-right: .4rem; }
 
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; margin-bottom: 1.5rem; }
-.stats div { padding: 1.1rem 1.5rem; border-left: 1px solid var(--line); display: grid; gap: .15rem; }
-.stats div:first-child { border-left: 0; }
-.stats b { font: 600 1.6rem/1.1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.stats span { color: var(--muted); font-size: .88rem; }
+/* ---- schedule */
+.weeknav { display: flex; gap: .4rem; }
+.sched-bar { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1.25rem; margin-bottom: .9rem; color: var(--slate); }
+.sched-bar b { color: var(--ink); font-weight: 600; font-size: 1.05rem; }
+.push { margin-left: auto; }
+.sched-wrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: .6rem; }
+.sched { display: grid; grid-template-columns: 6.75rem repeat(7, minmax(7.25rem, 1fr)); min-width: 57rem; }
+.sched > * { border-left: 1px solid var(--rule-soft); border-top: 1px solid var(--rule-soft); }
+.sched > .c1 { border-left: 0; }
+.sched > .r1 { border-top: 0; }
+.dayh { padding: .6rem .7rem; display: flex; align-items: center; gap: .45rem; color: var(--slate); font-weight: 500; }
+.dayh b { color: var(--ink); font-weight: 600; min-width: 1.6rem; height: 1.6rem; display: inline-grid; place-items: center; border-radius: 50%; font-variant-numeric: tabular-nums; }
+.dayh.today b { background: var(--pine); color: #fff; }
+.timeh { white-space: nowrap; padding: .55rem .6rem; color: var(--slate); font-size: .8rem; text-align: right; font-variant-numeric: tabular-nums; }
+.cell { min-height: 4.6rem; padding: .3rem; display: flex; flex-direction: column; gap: .25rem; }
+.cell.past { background: var(--wash); }
+.cell.today { background: color-mix(in srgb, var(--pine-tint) 35%, transparent); }
+.cell.past.today { background: color-mix(in srgb, var(--pine-tint) 18%, var(--wash)); }
+.shut { background: repeating-linear-gradient(135deg, var(--wash) 0 6px, var(--paper) 6px 12px); display: grid; place-items: center; color: var(--faint); font-size: .82rem; text-align: center; padding: .5rem; }
+.visit { border-left: 3px solid var(--pine); background: var(--pine-tint); border-radius: .3rem; padding: .28rem .45rem; display: grid; line-height: 1.3; }
+.visit b { font-weight: 600; font-size: .86rem; }
+.visit small { color: var(--slate); font-size: .76rem; font-variant-numeric: tabular-nums; }
+.visit.done { border-left-color: var(--faint); background: #edeff1; }
+.visit.test { border-left-color: var(--faint); background: var(--paper); box-shadow: inset 0 0 0 1px var(--rule); }
+.visit.new { animation: arrive 2.4s ease-out; }
+.free { margin-top: auto; color: var(--faint); font-size: .76rem; padding: 0 .2rem .1rem; }
 
-.log-head, .entry summary { display: grid; grid-template-columns: 8.5rem minmax(0, 1.4fr) minmax(0, 1.2fr) 4.5rem 4rem 8.5rem; gap: 1rem; align-items: center; }
-.log-head { padding: 0 1.5rem .5rem; color: var(--faint); font-size: .84rem; }
+/* ---- calls */
+.figures { display: flex; flex-wrap: wrap; gap: 1.25rem 3.25rem; padding-bottom: 1.75rem; }
+.figures div { display: grid; gap: .1rem; }
+.figures dd { font: 600 1.7rem/1.1 var(--sans); font-stretch: 90%; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.figures dt { color: var(--slate); font-size: .84rem; max-width: 22ch; }
+.tabs { display: flex; gap: 1.5rem; border-bottom: 1px solid var(--rule); }
+.tabs button { border: 0; background: none; padding: .55rem 0; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--slate); font-weight: 500; cursor: pointer; }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--pine); font-weight: 600; }
+.log-head, .entry summary { display: grid; grid-template-columns: 8rem minmax(0, 1.3fr) minmax(0, 1.3fr) 4.5rem 4rem 8.5rem; gap: 1rem; align-items: center; padding: 0 .75rem; }
+.log-head { padding-top: .9rem; padding-bottom: .5rem; color: var(--faint); font-size: .8rem; }
 .log-head span:last-child, .entry summary > :last-child { justify-self: end; }
-#feed { background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden; }
-#feed .empty { border: 0; }
-.entry { border-top: 1px solid var(--line); }
-.entry:first-child { border-top: 0; }
-.entry summary { padding: .85rem 1.5rem; cursor: pointer; list-style: none; font-variant-numeric: tabular-nums; }
+.entry { border-top: 1px solid var(--rule-soft); }
+.entry summary { padding-top: .7rem; padding-bottom: .7rem; cursor: pointer; list-style: none; font-variant-numeric: tabular-nums; border-radius: .4rem; }
 .entry summary::-webkit-details-marker { display: none; }
-.entry summary:hover, .entry[open] summary { background: #f7f8fa; }
-.entry summary .dim { color: var(--muted); }
-.entry .detail { padding: .25rem 1.5rem 1.5rem; background: #f7f8fa; }
-.entry .detail .steps { background: var(--surface); border: 1px solid var(--line); border-radius: .75rem; padding: .4rem 1.25rem; }
-.entry .detail .note { color: var(--muted); padding: .8rem 0 0; }
+.entry summary:hover { background: var(--wash); }
+.entry summary > :nth-child(2) { font-weight: 500; }
+.entry summary .dim { color: var(--slate); }
+.entry .detail { padding: .5rem .75rem 1.5rem 8.75rem; }
+.entry .detail .steps { margin-bottom: .75rem; }
+.entry .detail .note { color: var(--slate); font-size: .88rem; padding-top: .6rem; }
+.entry .detail .promise { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 6.5rem; }
 .entry.new summary { animation: flash 1.6s ease-out; }
+#feed .empty { border-top-color: var(--rule-soft); }
 
-.edges { width: 100%; border-collapse: collapse; margin-top: 1.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden; border-spacing: 0; }
-.edges th, .edges td { text-align: left; vertical-align: top; padding: .9rem 1.5rem; border-top: 1px solid #eef1f5; font-weight: 400; }
-.edges th[scope="row"] { font-weight: 600; width: 38%; }
-.edges td { color: var(--muted); }
-.edges .group th { font: 600 1rem/1.3 var(--display); background: #f7f8fa; border-top: 1px solid var(--line); padding-top: 1rem; }
-.edges tr:first-child th { border-top: 0; }
-.how, .notyet { margin-top: .9rem; padding-left: 1.3rem; color: var(--muted); max-width: 72ch; display: grid; gap: .5rem; }
-.how b { color: var(--ink); font-weight: 600; }
+/* ---- how it runs */
+.trace { border-left: 3px solid var(--pine); background: var(--pine-tint); border-radius: .3rem; padding: .7rem .9rem; margin-bottom: 1.75rem; max-width: 86ch; }
+.trace b { font-weight: 600; }
+.lane-h { font: 500 .85rem/1.3 var(--sans); color: var(--slate); margin: 1.75rem 0 .7rem; }
+.lane { list-style: none; padding: 0; display: flex; align-items: stretch; }
+.node { flex: 1 1 0; min-width: 0; border: 1px solid var(--rule); border-radius: .6rem; padding: .85rem .9rem .75rem; display: flex; flex-direction: column; gap: .2rem; background: var(--paper); }
+.node small { color: var(--pine); font-size: .76rem; font-weight: 600; }
+.node b { font-weight: 600; line-height: 1.25; }
+.node p { color: var(--slate); font-size: .84rem; line-height: 1.4; margin-top: .15rem; }
+.node .stat { font-size: .82rem; margin-top: .55rem; padding-top: .55rem; border-top: 1px solid var(--rule-soft); display: flex; gap: .45rem; align-items: baseline; font-variant-numeric: tabular-nums; }
+.node .stat .pip { transform: translateY(-.05rem); }
+.node .stat:empty { display: none; }
+.node .where { color: var(--faint); font-size: .76rem; margin-top: auto; padding-top: .5rem; }
+.node.used { border-color: var(--pine); box-shadow: 0 0 0 3px var(--pine-tint); }
+.wire { flex: 0 0 4.4rem; align-self: center; position: relative; text-align: center; color: var(--slate); font-size: .74rem; line-height: 1.25; padding: 0 .35rem 1.1rem; }
+.wire::before { content: ""; position: absolute; left: 0; right: 3px; bottom: .5rem; height: 1px; background: #b9c0c6; }
+.wire::after { content: ""; position: absolute; right: 1px; bottom: calc(.5rem - 3px); width: 7px; height: 7px; border-top: 1px solid #b9c0c6; border-right: 1px solid #b9c0c6; transform: rotate(45deg); }
+.lane.after .node { flex: 0 1 17rem; }
+.decide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; }
+.decide div { border-top: 2px solid var(--ink); padding-top: .7rem; }
+.decide dt { font-weight: 600; }
+.decide dd { color: var(--slate); margin-top: .2rem; font-size: .9rem; }
+.flows, .edges { width: 100%; border-collapse: collapse; }
+.flows th, .flows td, .edges th, .edges td { text-align: left; vertical-align: top; padding: .65rem 0; border-top: 1px solid var(--rule-soft); font-weight: 400; }
+.flows th { font-weight: 600; width: 10.5rem; padding-right: 1.5rem; white-space: nowrap; }
+.flows td { color: var(--slate); }
+.flows td:last-child { white-space: nowrap; text-align: right; padding-left: 1.5rem; color: var(--faint); font-size: .86rem; }
+.next { padding-left: 1.1rem; color: var(--slate); display: grid; gap: .4rem; max-width: 78ch; }
+.next b { color: var(--ink); font-weight: 600; }
+
+/* ---- safeguards */
+.edges th[scope="row"] { font-weight: 600; width: 40%; padding-right: 2rem; }
+.edges td { color: var(--slate); }
+.edges .group th { font: 600 1.1rem/1.3 var(--sans); letter-spacing: -.01em; border-top: 0; padding: 2.25rem 0 .7rem; }
+.edges tr:first-child th { padding-top: 0; }
+.edges .group + tr th, .edges .group + tr td { border-top-color: var(--rule); }
 
 @keyframes pulse { 50% { opacity: .35; } }
-@keyframes land { from { opacity: 0; transform: scale(1.5); } }
-@keyframes flash { from { background: #e9eeff; } }
+@keyframes land { from { opacity: 0; transform: scale(1.4); } }
+@keyframes flash { from { background: var(--pine-tint); } }
+@keyframes arrive { 0%, 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--pine) 45%, transparent); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 
+@media (max-width: 68rem) {
+  .lane { flex-direction: column; }
+  .lane.after .node, .node { flex: none; }
+  .wire { flex: none; align-self: stretch; text-align: left; padding: .55rem 0 .55rem 2rem; }
+  .wire::before { left: .9rem; right: auto; top: 0; bottom: 3px; width: 1px; height: auto; }
+  .wire::after { left: calc(.9rem - 3px); right: auto; bottom: 1px; transform: rotate(135deg); }
+}
 @media (max-width: 56rem) {
   .app { grid-template-columns: minmax(0, 1fr); }
-  .side { position: sticky; top: 0; z-index: 5; height: auto; flex-direction: row; align-items: center; gap: .75rem; padding: .6rem .75rem; overflow-x: auto; }
-  .brand { display: none; }
-  #nav { display: flex; gap: .2rem; }
-  #nav a { white-space: nowrap; gap: .5rem; padding: .5rem .8rem; }
-  .side-foot { display: none; }
+  .side { position: sticky; top: 0; z-index: 10; height: auto; flex-direction: row; align-items: center; gap: .5rem; padding: .4rem .6rem; border-right: 0; border-bottom: 1px solid var(--rule); }
+  .co { flex: none; }
+  .co-name, .chev, .nav-h, .side-foot { display: none; }
+  .co summary { padding: .25rem; }
+  .co-menu { right: auto; }
+  #nav { display: flex; overflow-x: auto; gap: .15rem; min-width: 0; }
+  #nav a { white-space: nowrap; padding: .45rem .6rem; }
+  #nav a .ico { display: none; }
   main { padding-top: 1.5rem; }
-  .callcard, .options, .live-grid { grid-template-columns: minmax(0, 1fr); }
-  .callcard .browser { border-left: 0; border-top: 1px solid var(--line); }
-  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stats div:nth-child(3) { border-left: 0; }
-  .stats div:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+  .facts { border-left: 0; padding-left: 0; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); border-top: 1px solid var(--rule); padding-top: 1.25rem; }
+  .setting, .live-grid, .decide { grid-template-columns: minmax(0, 1fr); }
+  .live-grid { gap: 1.75rem; }
+  .cost { border-left: 0; padding-left: 0; border-top: 1px solid var(--rule); padding-top: 1.5rem; }
+  .promise, .entry .detail .promise { grid-template-columns: minmax(0, 1fr); }
+  .promise .stamp { justify-self: start; }
   .log-head { display: none; }
-  .entry summary { grid-template-columns: minmax(0, 1fr) auto; gap: .15rem 1rem; padding: .85rem 1.1rem; }
-  .entry summary > :nth-child(1) { grid-column: 1; grid-row: 2; color: var(--muted); font-size: .88rem; }
+  .entry summary { grid-template-columns: minmax(0, 1fr) auto; gap: .1rem 1rem; padding-left: 0; padding-right: 0; }
+  .entry summary > :nth-child(1) { grid-column: 1; grid-row: 2; color: var(--slate); font-size: .86rem; }
   .entry summary > :nth-child(2) { grid-column: 1; grid-row: 1; font-weight: 600; }
-  .entry summary > :nth-child(3) { grid-column: 1; grid-row: 3; font-size: .88rem; }
+  .entry summary > :nth-child(3) { grid-column: 1; grid-row: 3; font-size: .86rem; }
   .entry summary > :nth-child(4), .entry summary > :nth-child(5) { display: none; }
   .entry summary > :nth-child(6) { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
-  .entry .detail { padding: .25rem 1.1rem 1.1rem; }
-  .promise { grid-template-columns: minmax(0, 1fr); padding: 1.1rem; }
-  .edges th, .edges td { display: block; width: auto !important; padding: .3rem 1.1rem; border-top: 0; }
-  .edges tr { display: block; padding: .6rem 0; border-top: 1px solid #eef1f5; }
-  .edges .group th { padding: .5rem 1.1rem; }
-  .edges tr.group { padding: 0; }
+  .entry .detail { padding: .25rem 0 1.25rem; }
+  .flows th, .flows td, .edges th, .edges td { display: block; width: auto !important; padding: .2rem 0; border-top: 0; text-align: left !important; white-space: normal !important; }
+  .flows tr, .edges tr { display: block; padding: .6rem 0; border-top: 1px solid var(--rule-soft); }
+  .edges tr.group { border-top: 0; padding: 1.5rem 0 .3rem; }
+  .edges .group th { padding: 0; }
+  .push { margin-left: 0; }
 }
 
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-phone" viewBox="0 0 20 20"><path d="M6.6 3.2 4.4 3.6c-.7.2-1.2.8-1.1 1.6.6 6 5.5 10.9 11.5 11.5.7.1 1.4-.4 1.6-1.1l.4-2.2c.1-.6-.2-1.2-.8-1.4l-2.5-1c-.5-.2-1.1-.1-1.4.4l-.7.9c-1.7-.8-3-2.1-3.8-3.8l.9-.7c.4-.3.6-.9.4-1.4l-1-2.5c-.2-.6-.8-.9-1.4-.8Z"/></symbol>
+  <symbol id="i-live" viewBox="0 0 20 20"><path d="M2.5 10h3l2-5 3.5 10 2.5-7 1.5 2h2.5"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 20 20"><rect x="3" y="4.5" width="14" height="12.5" rx="2"/><path d="M3 8.5h14M7 2.5v3.5M13 2.5v3.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 20 20"><path d="M7 5.5h10M7 10h10M7 14.5h10"/><circle cx="3.6" cy="5.5" r=".6"/><circle cx="3.6" cy="10" r=".6"/><circle cx="3.6" cy="14.5" r=".6"/></symbol>
+  <symbol id="i-flow" viewBox="0 0 20 20"><rect x="2.5" y="3" width="5.5" height="5" rx="1.2"/><rect x="12" y="12" width="5.5" height="5" rx="1.2"/><path d="M8 5.5h4.5a2.2 2.2 0 0 1 2.2 2.2V12"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 20 20"><path d="M10 2.5 4 4.8v4.7c0 3.7 2.5 6.3 6 8 3.5-1.7 6-4.3 6-8V4.8Z"/><path d="m7.4 10 1.9 1.9 3.4-3.7"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 20 20"><path d="m5 10.5 3.3 3.3L15 6.5"/></symbol>
+</svg>
 <div class="app">
   <aside class="side">
-    <a class="brand" href="#call">Front Desk Ledger</a>
+    <details class="co" id="co">
+      <summary aria-label="Change company">
+        <span class="mark" id="co-mark">FD</span>
+        <span class="co-name"><b id="co-name">Front Desk Ledger</b><small>Front desk</small></span>
+        <svg class="ico chev"><use href="#i-chev"/></svg>
+      </summary>
+      <div class="co-menu" id="companies" role="group" aria-label="Company"></div>
+    </details>
     <nav id="nav" aria-label="Sections">
-      <a href="#call" data-view="call">Call</a>
-      <a href="#live" data-view="live">Live call<i class="livedot" id="nav-live" hidden></i></a>
-      <a href="#calls" data-view="calls">All calls</a>
-      <a href="#safeguards" data-view="safeguards">Safeguards</a>
+      <span class="nav-h">Front desk</span>
+      <a href="#call" data-view="call"><svg class="ico"><use href="#i-phone"/></svg>Call</a>
+      <a href="#live" data-view="live"><svg class="ico"><use href="#i-live"/></svg>Live call<i class="livedot" id="nav-live" hidden></i></a>
+      <a href="#schedule" data-view="schedule"><svg class="ico"><use href="#i-cal"/></svg>Schedule</a>
+      <a href="#calls" data-view="calls"><svg class="ico"><use href="#i-list"/></svg>Calls</a>
+      <span class="nav-h">Behind it</span>
+      <a href="#system" data-view="system"><svg class="ico"><use href="#i-flow"/></svg>How it runs</a>
+      <a href="#safeguards" data-view="safeguards"><svg class="ico"><use href="#i-shield"/></svg>Safeguards</a>
     </nav>
     <div class="side-foot">
-      <p id="beat">Checker: checking</p>
+      <a class="health" href="#system" id="beat"><i class="pip"></i><span>Checking</span></a>
       <p>Demo. The companies are made up.</p>
     </div>
   </aside>
 
   <main>
     <section class="view" id="view-call" aria-labelledby="call-h">
-      <h1 id="call-h">Call the front desk</h1>
-      <p class="sub">An AI receptionist answers for a small business and books visits. After each call, everything it promised is checked against what was really booked.</p>
-
-      <div class="seg" id="companies" role="group" aria-label="Which company to call" hidden></div>
-
-      <div class="callcard">
-        <div class="dial" id="dial" hidden>
-          <span class="label">By phone</span>
-          <a id="dial-link"></a>
+      <header class="vh">
+        <div>
+          <h1 id="call-h">Front desk line</h1>
+          <p class="sub">An AI receptionist answers, books visits, and everything it promised is checked after the call.</p>
         </div>
-        <div class="browser">
-          <span class="label">Or without a phone</span>
-          <button id="call" type="button">Call from this browser</button>
-          <p id="status" role="status" aria-live="polite"></p>
+      </header>
+      <div class="hero">
+        <div class="hero-main">
+          <div class="dial" id="dial" hidden>
+            <span class="label">Call from any phone</span>
+            <a id="dial-link"></a>
+          </div>
+          <div class="hero-actions">
+            <button id="call" type="button"><svg class="ico"><use href="#i-phone"/></svg><span>Call from this browser</span></button>
+            <p id="status" role="status" aria-live="polite"></p>
+          </div>
         </div>
+        <dl class="facts" id="facts">
+          <div><dt>Next free time</dt><dd id="f-next">–</dd></div>
+          <div><dt>Booked this week</dt><dd id="f-week">–</dd></div>
+          <div><dt>Typical time to reply</dt><dd id="f-reply">–</dd></div>
+        </dl>
       </div>
 
-      <div class="options">
-        <div class="opt" id="fault-box">
-          <label for="fault">Break something on this call</label>
+      <div class="settings">
+        <div class="setting" id="fault-box">
+          <div>
+            <label for="fault">Break something on this call</label>
+            <p id="fault-what">The call goes through untouched.</p>
+          </div>
           <select id="fault"><option value="">Nothing, a normal call</option></select>
-          <p class="fine" id="fault-what">The call goes through untouched.</p>
         </div>
-        <form class="opt" id="lead">
-          <label for="issue">Have it call you about</label>
-          <div class="row">
-            <select id="issue" required></select>
+        <form class="setting" id="lead">
+          <div>
+            <label for="issue">Have it call you</label>
+            <label class="consent"><input type="checkbox" id="consent" required><span id="consent-text">You may call me back in this browser tab now. I know this is a demo and the call is transcribed.</span></label>
+          </div>
+          <div class="pair">
+            <select id="issue" required aria-label="What the call is about"></select>
             <button type="submit" class="quiet" id="lead-go">Call me</button>
           </div>
-          <label class="consent"><input type="checkbox" id="consent" required><span id="consent-text">You may call me back in this browser tab now. I know this is a demo and the call is transcribed.</span></label>
         </form>
+      </div>
+      <div id="recent-box" hidden>
+        <div class="recent-h"><h2 class="h2">Recent calls</h2><a href="#calls">All calls</a></div>
+        <div id="recent"></div>
       </div>
       <p class="fine" id="note-limits">Both companies are made up. Calls are transcribed, so use made-up details.</p>
     </section>
 
     <section class="view" id="view-live" aria-labelledby="latest-h" hidden>
-      <div class="vh">
-        <h1 id="latest-h">Live call</h1>
-        <div class="meta" id="latest-meta"></div>
+      <header class="vh">
+        <div>
+          <h1 id="latest-h">Live call</h1>
+          <div class="meta" id="latest-meta"></div>
+        </div>
         <button type="button" class="quiet hang" id="hang" hidden>Hang up</button>
-      </div>
+      </header>
       <div id="latest">
-        <p class="empty" id="latest-empty">No call in the last half hour. A call shows up here as it happens.</p>
+        <p class="empty" id="latest-empty">No calls yet. A call shows up here as it happens.</p>
         <div id="latest-body" hidden>
           <div class="live-grid">
-            <div class="card">
-              <h2>What happened</h2>
+            <div>
+              <h2 class="h3">What happened</h2>
               <ol class="steps" id="latest-steps" aria-live="polite"></ol>
             </div>
-            <div class="card cost" id="latest-cost"></div>
+            <div class="cost" id="latest-cost"></div>
           </div>
           <div id="latest-promises"></div>
         </div>
       </div>
     </section>
 
-    <section class="view" id="view-calls" aria-labelledby="calls-h" hidden>
-      <div class="vh">
-        <h1 id="calls-h">All calls</h1>
-        <div class="seg filters" role="group" aria-label="Which calls to show">
-          <button type="button" data-filter="people" aria-pressed="true">Calls</button>
-          <button type="button" data-filter="tests" aria-pressed="false">Automated tests</button>
-          <button type="button" data-filter="all" aria-pressed="false">Everything</button>
+    <section class="view" id="view-schedule" aria-labelledby="sched-h" hidden>
+      <header class="vh">
+        <div>
+          <h1 id="sched-h">Schedule</h1>
+          <p class="sub" id="sched-sub">Every visit the front desk has booked.</p>
         </div>
+        <div class="weeknav">
+          <button type="button" class="quiet sq" id="wk-prev" aria-label="Previous week">‹</button>
+          <button type="button" class="quiet" id="wk-now">This week</button>
+          <button type="button" class="quiet sq" id="wk-next" aria-label="Next week">›</button>
+        </div>
+      </header>
+      <div class="sched-bar">
+        <b id="sched-range"></b>
+        <span id="sched-count"></span>
+        <span class="push" id="sched-cal"></span>
       </div>
-      <div class="stats">
-        <div><b id="t-answer">–</b><span>typical time to reply</span></div>
-        <div><b id="t-checked">–</b><span>promises checked, tests included</span></div>
-        <div><b id="t-repaired">–</b><span id="t-repaired-label">put right without a person</span></div>
-        <div><b id="t-refused">–</b><span>forged requests refused</span></div>
+      <div class="sched-wrap"><div class="sched" id="sched" role="table" aria-label="Visits this week"></div></div>
+      <p class="fine" id="sched-note">Times are the company’s local time. Customer names, addresses and numbers are never shown here.</p>
+    </section>
+
+    <section class="view" id="view-calls" aria-labelledby="calls-h" hidden>
+      <header class="vh">
+        <div>
+          <h1 id="calls-h">Calls</h1>
+          <p class="sub">Every call, and whether what the agent said turned out to be true.</p>
+        </div>
+      </header>
+      <dl class="figures">
+        <div><dd id="t-answer">–</dd><dt>typical time to reply</dt></div>
+        <div><dd id="t-checked">–</dd><dt>promises checked, tests included</dt></div>
+        <div><dd id="t-repaired">–</dd><dt id="t-repaired-label">put right without a person</dt></div>
+        <div><dd id="t-refused">–</dd><dt>forged requests refused</dt></div>
+      </dl>
+      <div class="tabs filters" role="group" aria-label="Which calls to show">
+        <button type="button" data-filter="people" aria-pressed="true">Calls</button>
+        <button type="button" data-filter="tests" aria-pressed="false">Automated tests</button>
+        <button type="button" data-filter="all" aria-pressed="false">Everything</button>
       </div>
       <div class="log-head" aria-hidden="true"><span>When</span><span>Company</span><span>How</span><span>Length</span><span>Cost</span><span>Result</span></div>
       <div id="feed"><p class="empty">Loading calls…</p></div>
     </section>
 
+    <section class="view" id="view-system" aria-labelledby="sys-h" hidden>
+      <header class="vh">
+        <div>
+          <h1 id="sys-h">How it runs</h1>
+          <p class="sub">Five parts, each with one job. The figures are live.</p>
+        </div>
+      </header>
+      <p class="trace" id="sys-trace" hidden></p>
+
+      <h2 class="lane-h">During a call</h2>
+      <ol class="lane">
+        <li class="node" id="n-caller"><small>Caller</small><b>Phone or browser</b><p>Dials the number, or presses the call button on this page.</p><span class="where">Anywhere</span></li>
+        <li class="wire"><span>speech</span></li>
+        <li class="node" id="n-voice"><small>Voice</small><b>Retell</b><p>Hears the caller, runs the language model, speaks the reply.</p><span class="stat" id="s-voice"></span><span class="where">Retell’s cloud</span></li>
+        <li class="wire"><span>signed request</span></li>
+        <li class="node" id="n-flows"><small>Workflows</small><b>n8n</b><p>Checks the signature, then runs what the agent asked for.</p><span class="stat" id="s-flows"></span><span class="where">This server</span></li>
+        <li class="wire"><span>one function call</span></li>
+        <li class="node" id="n-db"><small>Bookings</small><b>Postgres</b><p>Decides whether the time can be taken, and stores the visit.</p><span class="stat" id="s-db"></span><span class="where">This server</span></li>
+        <li class="wire"><span>copy, with retries</span></li>
+        <li class="node" id="n-cal"><small>Calendar</small><b id="cal-name">Calendar and sheet</b><p>A copy for people to look at. Never the source of truth.</p><span class="stat" id="s-cal"></span><span class="where" id="cal-where">This server</span></li>
+      </ol>
+
+      <h2 class="lane-h">After the call</h2>
+      <ol class="lane after">
+        <li class="node" id="n-check"><small>Checker</small><b>A separate service</b><p>Lists what the agent promised and looks for each thing. It can read bookings and cannot change them.</p><span class="stat" id="s-check"></span><span class="where">This server</span></li>
+        <li class="wire"><span>anything untrue</span></li>
+        <li class="node" id="n-repair"><small>Repair</small><b>A workflow, every 10 seconds</b><p>Books the visit again or moves it back, if that matches what the caller heard.</p><span class="stat" id="s-repair"></span><span class="where">This server</span></li>
+        <li class="wire"><span>if it cannot</span></li>
+        <li class="node" id="n-person"><small>A person</small><b>An urgent task</b><p>With a deadline that is tracked, so nothing is left hanging.</p><span class="stat" id="s-person"></span><span class="where">The office</span></li>
+      </ol>
+
+      <h2 class="h2">Who decides what</h2>
+      <dl class="decide">
+        <div><dt>The language model</dt><dd>What to say next, and which request to make. It never writes a booking itself.</dd></div>
+        <div><dt>The database</dt><dd>Whether a visit is allowed. Two visits for one crew cannot overlap, however many requests arrive at once.</dd></div>
+        <div><dt>The checker</dt><dd>Whether what was said on the call was true. It is separate code with read-only access.</dd></div>
+      </dl>
+
+      <h2 class="h2">The workflows</h2>
+      <table class="flows">
+        <tbody>
+          <tr><th scope="row">Verify</th><td>Refuses any request not signed by the voice platform, or older than five minutes.</td><td>Every request</td></tr>
+          <tr><th scope="row">Tools</th><td>What the agent can ask for: service area, open times, book, find, move, cancel, page the technician, take a message.</td><td>During the call</td></tr>
+          <tr><th scope="row">After the call</th><td>Stores the call once, with its cost and speed, and starts any follow-ups.</td><td>When a call ends</td></tr>
+          <tr><th scope="row">Repair</th><td>Puts right what the checker found, then waits for the checker to confirm it.</td><td>Every 10 seconds</td></tr>
+          <tr><th scope="row">Calendar copy</th><td>Sends each booking to the calendar and the sheet, off the call, retrying until it lands.</td><td>Every 30 seconds</td></tr>
+          <tr><th scope="row">Calendar watch</th><td>Compares the calendar with the bookings and reports any difference.</td><td>Every 5 minutes</td></tr>
+          <tr><th scope="row">Follow-ups</th><td>Messages for a caller who hung up before booking. They stop the moment the caller books.</td><td>After a missed booking</td></tr>
+          <tr><th scope="row">Reminders</th><td>Visit reminders and a daily summary for the owner.</td><td>Every 10 minutes</td></tr>
+          <tr><th scope="row">Call back</th><td>Rings someone who asked for a call on this page.</td><td>On request</td></tr>
+          <tr><th scope="row">Owner messages</th><td>Call summaries and “needs a person” alerts, queued for the owner.</td><td>Every 20 seconds</td></tr>
+          <tr><th scope="row">Errors</th><td>Catches a workflow that crashes and records it as an incident.</td><td>On any failure</td></tr>
+        </tbody>
+      </table>
+
+      <h2 class="h2">What connects next</h2>
+      <ul class="next">
+        <li><b>Calling out to a real phone.</b> Today the call-back rings this browser tab.</li>
+        <li><b>Sending texts.</b> Follow-ups and reminders are written and held, not sent.</li>
+        <li><b>Passing a live call to a person.</b> Today it pages someone and promises a call back.</li>
+        <li><b>A customer system.</b> The copy that goes to the sheet can go to a CRM the same way.</li>
+      </ul>
+    </section>
+
     <section class="view" id="view-safeguards" aria-labelledby="safe-h" hidden>
-      <h1 id="safe-h">Safeguards</h1>
-      <p class="sub">What goes wrong on real phone lines, and what happens here when it does. Each line has an automated test behind it.</p>
+      <header class="vh">
+        <div>
+          <h1 id="safe-h">Safeguards</h1>
+          <p class="sub">What goes wrong on real phone lines, and what happens here when it does. Each line has an automated test behind it.</p>
+        </div>
+      </header>
       <table class="edges">
         <tbody>
         <tr class="group"><th colspan="2" scope="colgroup">While the caller is on the line</th></tr>
@@ -297,19 +533,8 @@ select { width: 100%; background: var(--surface); color: var(--ink); border: 1px
         <tr><th scope="row">What is kept about a caller</th><td>No recording and no transcript. A phone caller’s number is not stored.</td></tr>
         </tbody>
       </table>
-
-      <h2 class="h2">How a call is handled</h2>
-      <ol class="how">
-        <li><b>The agent asks, the database books.</b> The visit is written by the database, and the sentence the caller hears is built from the stored row.</li>
-        <li><b>A separate check runs after the call.</b> It lists what was promised and looks for each thing. It can read bookings and cannot change them.</li>
-        <li><b>What is wrong gets fixed, or handed to a person.</b> A fix only counts once the check has seen it.</li>
-      </ol>
-
-      <h2 class="h2">Not built yet</h2>
-      <ul class="notyet">
-        <li>Calling out to a real phone. The call-back rings this browser tab.</li>
-        <li>Sending texts. Follow-ups and reminders are written and held.</li>
-        <li>Passing a live call to a person. It pages someone and promises a call back, with a deadline that is tracked.</li>
+      <h2 class="h2">Not measured yet</h2>
+      <ul class="next">
         <li>Noisy lines and strong accents have been checked by ear on a few calls, not measured.</li>
         <li>It runs on one small computer and has carried no real customers.</li>
       </ul>
@@ -352,14 +577,21 @@ select { width: 100%; background: var(--surface); color: var(--ink); border: 1px
   const spoken = (n) => ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] || String(n);
   const ms = (n) => n == null ? "–" : n >= 1000 ? (n / 1000).toFixed(1) + " s" : Math.round(n) + " ms";
   const when = (iso) => iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const ago = (s) => s == null ? "never" : s < 90 ? Math.round(s) + " s ago" : s < 5400 ? Math.round(s / 60) + " min ago"
+    : s < 129600 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago";
+  const initials = (name) => name.split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join("");
+  const icon = (id) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("class", "ico");
+    const u = document.createElementNS("http://www.w3.org/2000/svg", "use"); u.setAttribute("href", "#" + id); s.append(u); return s; };
+  const stat = (id, text, ok = true) => { const n = $(id); n.replaceChildren(); if (text) n.append(el("i", "pip " + (ok ? "ok" : "warn")), el("span", "", text)); };
   const length = (n) => n == null ? null : Math.floor(n / 60000) + "m " + String(Math.round(n % 60000 / 1000)).padStart(2, "0") + "s";
 
   // ---- which screen
-  const VIEWS = ["call", "live", "calls", "safeguards"];
+  const VIEWS = ["call", "live", "schedule", "calls", "system", "safeguards"];
   function route() {
     let v = location.hash.slice(1);
     if (v === "latest") v = "live";
     if (v === "edges") v = "safeguards";
+    if (v === "how") v = "system";
     if (!VIEWS.includes(v)) v = PINNED ? "live" : "call";
     for (const name of VIEWS) $("view-" + name).hidden = name !== v;
     document.querySelectorAll("#nav a").forEach(a => a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
@@ -374,8 +606,12 @@ select { width: 100%; background: var(--surface); color: var(--ink); border: 1px
     if (!c) return;
     tenant = c.id;
     document.querySelectorAll("#companies button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === c.id)));
-    $("dial").hidden = !c.phone;
-    if (c.phone) { $("dial-link").textContent = dialable(c.phone); $("dial-link").href = "tel:" + c.phone; }
+    $("co-name").textContent = c.name; $("co-mark").textContent = initials(c.name); $("co").open = false;
+    week = null; schedKey = ""; seenVisits = null; sched();
+    const dial = $("dial-link"); $("dial").hidden = false; dial.classList.toggle("none", !c.phone);
+    $("dial").firstElementChild.textContent = c.phone ? "Call from any phone" : "No phone number for this company yet";
+    if (c.phone) { dial.textContent = dialable(c.phone); dial.href = "tel:" + c.phone; }
+    else { dial.textContent = "Browser calls only"; dial.removeAttribute("href"); }
     const mins = Math.round((c.max_call_seconds || 240) / 60);
     $("note-limits").textContent = `Both companies are made up. Calls are transcribed, so use made-up details. A call ends after ${spoken(mins)} minutes.`;
     $("fault-box").hidden = !c.faults;
@@ -387,10 +623,16 @@ select { width: 100%; background: var(--surface); color: var(--ink); border: 1px
   fetch("/api/v1/companies").then(r => r.json()).then(list => {
     companyList = list;
     const bar = $("companies");
-    for (const c of list) { const b = el("button", "", c.name); b.type = "button"; b.dataset.id = c.id; b.addEventListener("click", () => { if (!live) pick(c.id); }); bar.append(b); }
+    for (const c of list) {
+      const b = el("button"); b.type = "button"; b.dataset.id = c.id;
+      b.append(el("span", "mark", initials(c.name)), el("span", "", c.name), icon("i-check"));
+      b.addEventListener("click", () => { if (!live) pick(c.id); else $("co").open = false; });
+      bar.append(b);
+    }
     bar.hidden = list.length < 2;
     pick(tenant);
   }).catch(() => {});
+  document.addEventListener("click", (e) => { if (!$("co").contains(e.target)) $("co").open = false; });
 
   // ---- what to break on purpose
   function describeFault() {
@@ -414,10 +656,132 @@ select { width: 100%; background: var(--surface); color: var(--ink); border: 1px
       $("t-repaired").textContent = s.incidents.repaired;
       $("t-repaired-label").textContent = "put right without a person" + (s.incidents.avg_seconds_to_repair == null ? "" : ", in about " + Math.round(s.incidents.avg_seconds_to_repair) + " s");
       $("t-refused").textContent = s.unsigned_requests_refused;
-      const beat = s.checker_last_seen_seconds_ago;
-      $("beat").textContent = beat == null ? "Checker: not seen yet" : beat < 90 ? "Checker: running" : "Checker: silent for " + Math.round(beat / 60) + " min";
-    } catch { $("beat").textContent = "Checker: offline"; }
+      $("f-reply").textContent = ms(organic?.e2e_p50_ms);
+      system(s, Object.values(s.promises).reduce((n, p) => n + count(p), 0));
+    } catch { health("Not reachable", false); }
   }
+
+  function health(text, ok) { $("beat").replaceChildren(el("i", "pip " + (ok ? "ok" : "warn")), el("span", "", text)); }
+  // Each part of the system, with the newest thing known about it.
+  function system(s, checked) {
+    const a = s.activity || {}, m = s.mirror, beat = s.checker_last_seen_seconds_ago;
+    const checkerOk = beat != null && beat < 90, flowsOk = m.last_drift_check_seconds_ago != null && m.last_drift_check_seconds_ago < 420;
+    const copyOk = !m.dead && m.waiting < 10;
+    health(!checkerOk ? "Checker is silent" : !flowsOk ? "Workflows are silent" : !a.voice_on ? "Voice is not connected"
+      : !copyOk ? "Calendar copy is behind" : "All parts running", checkerOk && flowsOk && a.voice_on && copyOk);
+    stat("s-voice", a.voice_on ? "Last call " + ago(a.last_call_seconds_ago) : "Not connected", !!a.voice_on);
+    stat("s-flows", `${s.tools.calls} requests, 95% within ${Math.round(s.tools.p95_ms ?? 0)} ms. ${s.unsigned_requests_refused} forged ones refused.`, flowsOk);
+    stat("s-db", a.visits_ahead == null ? "" : a.visits_ahead + (a.visits_ahead === 1 ? " visit ahead" : " visits ahead"));
+    const google = m.target === "google";
+    $("cal-name").textContent = google ? "Google Calendar and Sheet" : "Calendar and sheet";
+    $("cal-where").textContent = google ? "Google’s cloud" : "This server, a built-in stand-in for Google Calendar";
+    stat("s-cal", `${m.mirrored} copied, ${m.waiting} waiting. Compared ${ago(m.last_drift_check_seconds_ago)}.`, copyOk && flowsOk);
+    stat("s-check", checkerOk ? `Running. ${checked} promises checked.` : "Silent since " + ago(beat), checkerOk);
+    const i = s.incidents;
+    stat("s-repair", `${i.repaired} repaired` + (i.avg_seconds_to_repair == null ? "" : `, about ${Math.round(i.avg_seconds_to_repair)} s after the call`));
+    stat("s-person", `${i.handed_to_person} handed over, ${i.open} open`, !i.open);
+  }
+  // The newest real call, as a path through the parts.
+  function trace(calls) {
+    const c = calls.find(x => x.origin !== "simulated" && x.ended_at && x.checked && (x.tools.length || x.verdicts.length));
+    const line = $("sys-trace");
+    document.querySelectorAll(".node.used").forEach(n => n.classList.remove("used"));
+    line.hidden = !c;
+    if (!c) return;
+    const booked = c.tools.filter(t => t.ok && ["book_visit", "reschedule_visit", "cancel_visit"].includes(t.tool)).length;
+    const bad = c.verdicts.filter(v => NEEDS_REPAIR.includes(v.verdict)).length, fixed = c.incidents.filter(i => i.status === "repaired").length;
+    const used = ["n-caller", "n-voice"];
+    if (c.tools.length) used.push("n-flows", "n-db");
+    if (booked) used.push("n-cal");
+    if (c.checked) used.push("n-check");
+    if (c.incidents.length) used.push("n-repair");
+    if (c.incidents.some(i => i.status !== "repaired")) used.push("n-person");
+    used.forEach(id => $(id).classList.add("used"));
+    const n = c.verdicts.filter(v => v.verdict !== "repaired").length;
+    const parts = [`${c.tools.length} ${c.tools.length === 1 ? "request" : "requests"} through the workflows`
+      + (c.tools.length ? `, the slowest ${Math.max(...c.tools.map(t => t.ms))} ms` : ""),
+      `${n} ${n === 1 ? "promise" : "promises"} checked`];
+    if (bad) parts.push(`${bad} found untrue`);
+    if (fixed) parts.push(`${fixed} repaired`);
+    line.replaceChildren(el("b", "", "The latest call, " + ago((Date.now() - new Date(c.ended_at)) / 1000) + ": "), parts.join(", ") + ". The parts it touched are outlined.");
+  }
+
+  // ---- the week's visits
+  let week = null, schedKey = "", seenVisits = null;
+  const date = (iso) => new Date(iso + "T12:00:00");
+  const clock = (hm) => { let [h, m] = hm.split(":").map(Number); const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return (m ? h + ":" + String(m).padStart(2, "0") : h) + " " + ap; };
+  const span = (s) => { const a = clock(s.start), b = clock(s.end); return (a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a) + " to " + b; };
+  const job = (j) => { const w = words(j); return w[0].toUpperCase() + w.slice(1); };
+  async function sched() {
+    try {
+      const q = new URLSearchParams({ tenant }); if (week) q.set("start", week);
+      const s = await (await fetch("/api/v1/schedule?" + q)).json();
+      if (s.tenant !== tenant || !s.days) return;
+      if (s.this_week) facts(s);
+      const key = JSON.stringify(s, (k, v) => k === "booked_seconds_ago" ? undefined : v);
+      if (key !== schedKey) { schedKey = key; drawSchedule(s); }
+    } catch { /* keep what is on screen */ }
+  }
+  function facts(s) {
+    let next = null;
+    for (const d of s.days) { const slot = d.slots.find(x => !x.past && x.visits.length < s.crews.length); if (slot) { next = [d, slot]; break; } }
+    const today = s.days.findIndex(d => d.today);
+    $("f-next").textContent = !next ? "Next week" : (next[0].today ? "Today" : s.days.indexOf(next[0]) === today + 1 ? "Tomorrow"
+      : date(next[0].date).toLocaleDateString("en-US", { weekday: "long" })) + ", " + span(next[1]);
+    $("f-week").textContent = s.visits + (s.visits === 1 ? " visit" : " visits");
+  }
+  function drawSchedule(s) {
+    const a = date(s.days[0].date), b = date(s.days[6].date), month = (d) => d.toLocaleDateString("en-US", { month: "long" });
+    $("sched-range").textContent = a.getMonth() === b.getMonth() ? `${a.getDate()} to ${b.getDate()} ${month(b)} ${b.getFullYear()}`
+      : `${a.getDate()} ${month(a)} to ${b.getDate()} ${month(b)} ${b.getFullYear()}`;
+    $("sched-count").textContent = s.visits ? s.visits + (s.visits === 1 ? " visit booked" : " visits booked") : "Nothing booked";
+    const win = s.window_minutes === 120 ? "two-hour" : s.window_minutes === 60 ? "one-hour" : s.window_minutes + "-minute";
+    $("sched-sub").textContent = `Every visit the front desk has booked for ${s.name}. Each ${win} window takes up to ${spoken(s.crews.length)}.`;
+    const cal = $("sched-cal"); cal.replaceChildren();
+    if (s.calendar.target !== "google") cal.textContent = "Copied to a built-in calendar stand-in";
+    else if (s.calendar.url) { const l = el("a", "", "Open in Google Calendar"); l.href = s.calendar.url; l.target = "_blank"; l.rel = "noopener"; cal.append(l); }
+    else cal.textContent = "Copied to Google Calendar";
+    $("wk-now").disabled = s.this_week;
+
+    const first = seenVisits === null; if (first) seenVisits = new Set();
+    const crew = Object.fromEntries(s.crews.map(c => [c.id, c.name]));
+    const rows = [...new Set(s.days.flatMap(d => d.slots.map(x => x.start)))].sort();
+    const cells = [el("div", "c1 r1")];
+    const place = (n, col, row, rowSpan = 1) => { n.style.gridColumn = col; n.style.gridRow = row + (rowSpan > 1 ? " / span " + rowSpan : ""); if (col === 1) n.classList.add("c1"); if (row === 1) n.classList.add("r1"); cells.push(n); return n; };
+    s.days.forEach((d, i) => {
+      const h = el("div", "dayh" + (d.today ? " today" : "")); h.setAttribute("role", "columnheader");
+      h.append(date(d.date).toLocaleDateString("en-US", { weekday: "short" }), el("b", "", String(date(d.date).getDate())));
+      place(h, i + 2, 1);
+    });
+    rows.forEach((start, r) => {
+      const any = s.days.flatMap(d => d.slots).find(x => x.start === start);
+      place(el("div", "timeh", span(any)), 1, r + 2);
+    });
+    s.days.forEach((d, i) => {
+      if (!d.slots.length) { place(el("div", "shut", d.closed_for ? "Closed for " + d.closed_for : "Closed"), i + 2, 2, Math.max(rows.length, 1)); return; }
+      rows.forEach((start, r) => {
+        const slot = d.slots.find(x => x.start === start);
+        if (!slot) { place(el("div", "shut", ""), i + 2, r + 2); return; }
+        const cell = el("div", "cell" + (slot.past ? " past" : "") + (d.today ? " today" : ""));
+        for (const v of slot.visits) {
+          const isNew = !first && !seenVisits.has(v.ref); seenVisits.add(v.ref);
+          const chip = el("div", "visit" + (v.status === "completed" ? " done" : "") + (v.origin === "simulated" ? " test" : "") + (isNew ? " new" : ""));
+          chip.append(el("b", "", job(v.job_type)), el("small", "", (crew[v.crew] || v.crew) + ", " + v.ref + (v.origin === "simulated" ? ", test" : "")));
+          chip.title = v.calendar === "done" ? "Copied to the calendar" : v.calendar === "pending" ? "Waiting to be copied to the calendar" : "";
+          cell.append(chip);
+        }
+        const free = s.crews.length - slot.visits.length;
+        if (!slot.past && free > 0) cell.append(el("span", "free", free === s.crews.length ? "Free" : free + " more free"));
+        place(cell, i + 2, r + 2);
+      });
+    });
+    $("sched").replaceChildren(...cells);
+  }
+  const shift = (days) => { const base = schedKey ? JSON.parse(schedKey).week_start : null; if (!base) return;
+    const d = date(base); d.setDate(d.getDate() + days); week = d.toISOString().slice(0, 10); sched(); };
+  $("wk-prev").addEventListener("click", () => shift(-7));
+  $("wk-next").addEventListener("click", () => shift(7));
+  $("wk-now").addEventListener("click", () => { week = null; sched(); });
 
   // ---- one call
   function found(v) {
@@ -440,6 +804,7 @@ select { width: 100%; background: var(--surface); color: var(--ink); border: 1px
   // One word for how a call ended up, for the list.
   function result(c) {
     if (!c.ended_at && !c.checked) return ["In progress", ""];
+    if (c.ended_at && !c.duration_ms) return ["Did not connect", ""];
     if (!c.checked) return ["Checking", ""];
     if (c.incidents.some(i => i.status !== "repaired")) return ["Needs a person", "person"];
     if (c.verdicts.some(v => v.verdict === "repaired")) return ["Repaired", "repaired"];
@@ -507,7 +872,9 @@ select { width: 100%; background: var(--surface); color: var(--ink); border: 1px
       const list = $("feed");
       if (!shown.length) list.replaceChildren(el("p", "empty", filter === "tests" ? "No automated tests have run yet." : "No calls yet. Dial the number or call from this browser."));
       else list.replaceChildren(...shown.map(entry));
-      latest(all);
+      const recent = all.filter(c => c.origin !== "simulated").slice(0, 3);
+      $("recent-box").hidden = !recent.length; $("recent").replaceChildren(...recent.map(entry));
+      latest(all); trace(all);
       firstPaint = false;
     } catch { /* keep what is on screen */ }
   }
@@ -523,8 +890,7 @@ select { width: 100%; background: var(--surface); color: var(--ink); border: 1px
     const waitingForMine = !c && myCall && live;
     // ?call=<id> keeps this screen on one earlier call, to show it again later.
     if (!c && !waitingForMine && PINNED) c = calls.find(x => x.call_id === PINNED) || null;
-    if (!c && !waitingForMine) c = calls.find(x => x.origin !== "simulated"
-      && Date.now() - new Date(x.ended_at || x.started_at || x.created_at) < RECENT_MS) || null;
+    if (!c && !waitingForMine) c = calls.find(x => x.origin !== "simulated" && (!x.ended_at || x.duration_ms > 0)) || null;
     const on = !!c || waitingForMine;
     $("latest-empty").hidden = on; $("latest-body").hidden = !on;
     const meta = $("latest-meta"); meta.replaceChildren();
@@ -548,16 +914,18 @@ select { width: 100%; background: var(--surface); color: var(--ink); border: 1px
     const add = (text, cls = "", right = "") => steps.push([text, cls, right]);
     if (!c) { if (myFault) add("Set to break: " + words(myFault)); add("Waiting for the call to connect", "wait"); }
     else {
-      add("Call answered" + (c.e2e_p50 ? ". It replies in about " + ms(c.e2e_p50) : ""));
+      add(c.ended_at && !c.duration_ms ? "The call did not connect" : "Call answered" + (c.e2e_p50 ? ". It replies in about " + ms(c.e2e_p50) : ""));
       for (const t of c.tools) add((TOOL[t.tool] || words(t.tool)) + (t.ok ? "" : ", it failed"), t.ok ? "" : "bad", t.ms + " ms");
       if (going) add(c.tools.length ? "Call in progress" : "Talking", "wait");
       else if (!c.checked) add("Call ended. Checking what was promised", "wait");
       else {
         if (!c.verdicts.length) add("Checked: nothing was promised");
-        for (const v of c.verdicts) add("Checked: " + VERDICT[v.verdict].toLowerCase() + ". " + v.reason, NEEDS_REPAIR.includes(v.verdict) ? "bad" : "");
+        const checked = (v) => add("Checked: " + VERDICT[v.verdict].toLowerCase() + ". " + v.reason, NEEDS_REPAIR.includes(v.verdict) ? "bad" : "");
+        c.verdicts.filter(v => v.verdict !== "repaired").forEach(checked);
         if (c.verdicts.some(v => NEEDS_REPAIR.includes(v.verdict)) && !c.incidents.length) add("Putting it right", "wait");
         for (const i of c.incidents) for (const s of i.steps) add("Repair: " + (STEP[s.step] || s.step));
         if (c.incidents.some(i => i.status === "repaired") && !c.verdicts.some(v => v.verdict === "repaired")) add("Checking the repair", "wait");
+        c.verdicts.filter(v => v.verdict === "repaired").forEach(checked);
       }
     }
     const list = $("latest-steps");
@@ -588,7 +956,7 @@ select { width: 100%; background: var(--surface); color: var(--ink); border: 1px
   // ---- calling
   function idle(message) {
     live = false; $("hang").hidden = true; button.disabled = false; button.classList.remove("live"); $("lead-go").disabled = false;
-    button.textContent = "Call from this browser";
+    button.lastElementChild.textContent = "Call from this browser";
     if (message !== undefined) status.textContent = message;
     feed();
   }
@@ -608,11 +976,13 @@ select { width: 100%; background: var(--surface); color: var(--ink); border: 1px
         client = new RetellWebClient();
         client.on("call_started", () => { status.textContent = "Connected. Say hello."; });
         client.on("call_ended", () => idle("Call ended."));
+        client.on("agent_start_talking", () => { if (live) status.textContent = "The agent is speaking."; });
+        client.on("agent_stop_talking", () => { if (live) status.textContent = "Listening."; });
         client.on("error", () => { client.stopCall(); idle("The call dropped. You can try again."); });
       }
       await client.startCall({ callId: call.call_id, accessToken: call.access_token, transport: call.transport, iceServers: call.ice_servers });
       live = true; myCall = call.call_id; latest([]); location.hash = "#live";
-      button.disabled = false; button.classList.add("live"); button.textContent = "Hang up";
+      button.disabled = false; button.classList.add("live"); button.lastElementChild.textContent = "Hang up";
       status.textContent = (lead ? "It is calling you. " : "Connecting… ") + "Allow the microphone if your browser asks.";
     } catch { idle("The call could not connect. Allow the microphone and try again."); }
   }
@@ -633,7 +1003,7 @@ select { width: 100%; background: var(--surface); color: var(--ink); border: 1px
   });
 
   score(); feed();
-  setInterval(() => { if (!document.hidden) { feed(); score(); } }, 3000);
+  setInterval(() => { if (!document.hidden) { feed(); score(); sched(); } }, 3000);
 
 </script>
 </body>

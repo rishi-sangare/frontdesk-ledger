@@ -32,7 +32,7 @@ made-up companies. There are no clients and no production traffic here.
 | Checker (said vs did) as a separate read-only service | Done, tested |
 | n8n: repair workflow (W5) and error workflow (W10) | Done, tested end to end |
 | Five faults a visitor can arm on their own call | Done, tested end to end |
-| Public page: call button, fault chooser, live ledger | Done |
+| Public page: six screens (Call, Live call, Schedule, Calls, How it runs, Safeguards) | Done |
 | Latest call panel: each tool as it happens, then the check, then the cost split per minute | Done |
 | Gate for calls that arrive by phone (`/api/v1/inbound-call`): signed, same limits, caller's number not stored | Done. A US number bought from Retell is attached; tested with a SIP call to that number, not yet from a handset |
 | Mirror to a calendar and a sheet (W3), off the call path, with retries | Done, tested against the built-in stand-in. The Google script has not been run yet |

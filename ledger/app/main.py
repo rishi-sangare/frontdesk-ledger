@@ -623,6 +623,15 @@ async def scoreboard():
                    (SELECT extract(epoch FROM now() - max(ended_at))::int FROM ops.sync_log WHERE job = 'drift' AND ok)
                        AS last_drift_check_seconds_ago
             """)).fetchone()
+        activity = await (await c.execute(
+            """
+            SELECT (SELECT extract(epoch FROM now() - max(coalesce(ended_at, started_at, created_at)))::int
+                    FROM ops.calls WHERE origin <> 'simulated') AS last_call_seconds_ago,
+                   (SELECT extract(epoch FROM now() - max(created_at))::int FROM ops.tool_calls) AS last_request_seconds_ago,
+                   (SELECT extract(epoch FROM now() - max(created_at))::int FROM ledger.verdicts) AS last_check_seconds_ago,
+                   (SELECT count(*) FROM ops.bookings WHERE status = 'confirmed' AND upper(during) > now()) AS visits_ahead,
+                   (SELECT count(*) FROM public.schema_migrations) AS migrations
+            """)).fetchone()
         leads = await (await c.execute(
             "SELECT count(*) FILTER (WHERE ring_ms IS NOT NULL) AS called_back, "
             "round((percentile_cont(0.5) WITHIN GROUP (ORDER BY ring_ms) / 1000.0)::numeric, 1) AS median_seconds_to_ring "
@@ -646,6 +655,7 @@ async def scoreboard():
         "leads": {"called_back": leads["called_back"],
                   "median_seconds_to_ring": float(leads["median_seconds_to_ring"]) if leads["median_seconds_to_ring"] is not None else None},
         "checker_last_seen_seconds_ago": beat["seconds_ago"] if beat else None,
+        "activity": {**activity, "voice_on": bool(os.environ.get("RETELL_API_KEY", "").strip())},
     }
 
 
@@ -665,6 +675,68 @@ async def companies():
              "phone": phone_for(r["id"]), "max_call_seconds": (r["limits"] or {}).get("max_call_seconds", 240),
              "calls_per_caller_per_day": (r["limits"] or {}).get("calls_per_caller_per_day", 3),
              "resting": CLOSED_MESSAGE.get(resting[r["id"]])} for r in rows]
+
+
+SCHEDULE_SQL = """
+SELECT b.ref, b.crew_id AS crew, b.job_type, b.status,
+       to_char(lower(b.during) AT TIME ZONE t.timezone, 'YYYY-MM-DD') AS date,
+       to_char(lower(b.during) AT TIME ZONE t.timezone, 'HH24:MI') AS start,
+       coalesce(c.origin, 'organic') AS origin, c.channel,
+       extract(epoch FROM now() - b.created_at)::int AS booked_seconds_ago,
+       (SELECT o.status FROM ops.outbox o WHERE o.booking_id = b.id AND o.kind = 'calendar'
+        ORDER BY o.id DESC LIMIT 1) AS calendar
+FROM ops.bookings b JOIN ops.tenants t ON t.id = b.tenant_id
+LEFT JOIN ops.calls c ON c.call_id = b.call_id
+WHERE b.tenant_id = %(tenant)s AND b.status <> 'cancelled'
+  AND lower(b.during) >= (%(start)s::date)::timestamp AT TIME ZONE t.timezone
+  AND lower(b.during) <  (%(start)s::date + 7)::timestamp AT TIME ZONE t.timezone
+ORDER BY lower(b.during), b.crew_id
+"""
+
+
+@app.get("/api/v1/schedule")
+async def schedule(tenant: str | None = None, start: str | None = None):
+    """One week of a company's visits, as the database holds them. No names, addresses or numbers."""
+    tenant = tenant or os.environ.get("DEFAULT_TENANT", "brasswick")
+    async with pool.connection() as c:
+        t = await (await c.execute(
+            "SELECT id, name, timezone, config->'hours' AS hours, config->'closed_dates' AS closed, "
+            "coalesce((config->>'window_minutes')::int, 120) AS window_minutes, "
+            "(now() AT TIME ZONE timezone) AS local_now FROM ops.tenants WHERE id = %s", (tenant,))).fetchone()
+        if not t:
+            return JSONResponse({"message": "No such company."}, status_code=404)
+        today = t["local_now"].date()
+        try:
+            first = dt.date.fromisoformat(start) if start else today
+        except ValueError:
+            first = today
+        first -= dt.timedelta(days=first.weekday())          # weeks run Monday to Sunday
+        crews = await (await c.execute(
+            "SELECT id, name FROM ops.crews WHERE tenant_id = %s AND active ORDER BY id", (tenant,))).fetchall()
+        visits = await (await c.execute(SCHEDULE_SQL, {"tenant": tenant, "start": first})).fetchall()
+    closed = {d.get("date"): d.get("name") for d in (t["closed"] or []) if isinstance(d, dict)}
+    win = dt.timedelta(minutes=t["window_minutes"])
+    days = []
+    for n in range(7):
+        day = first + dt.timedelta(days=n)
+        hours = (t["hours"] or {}).get(day.strftime("%a").lower())
+        slots = []
+        if hours and day.isoformat() not in closed:
+            at = dt.datetime.combine(day, dt.time.fromisoformat(hours[0]))
+            close = dt.datetime.combine(day, dt.time.fromisoformat(hours[1]))
+            while at + win <= close:
+                slots.append({"start": at.strftime("%H:%M"), "end": (at + win).strftime("%H:%M"),
+                              "past": at < t["local_now"],
+                              "visits": [v for v in visits if v["date"] == day.isoformat() and v["start"] == at.strftime("%H:%M")]})
+                at += win
+        days.append({"date": day.isoformat(), "today": day == today, "open": hours if slots else None,
+                     "closed_for": closed.get(day.isoformat()), "slots": slots})
+    return {"tenant": t["id"], "name": t["name"], "timezone": t["timezone"], "week_start": first.isoformat(),
+            "this_week": first <= today < first + dt.timedelta(days=7),
+            "window_minutes": t["window_minutes"], "crews": crews, "days": days,
+            "visits": len(visits),
+            "calendar": {"target": "google" if os.environ.get("MIRROR_URL", "").startswith("https://script.google") else "stand-in",
+                         "url": os.environ.get("MIRROR_CALENDAR_URL") or None}}
 
 
 # ---------------------------------------------------------------------------------------

@@ -31,14 +31,21 @@
   const spoken = (n) => ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] || String(n);
   const ms = (n) => n == null ? "–" : n >= 1000 ? (n / 1000).toFixed(1) + " s" : Math.round(n) + " ms";
   const when = (iso) => iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const ago = (s) => s == null ? "never" : s < 90 ? Math.round(s) + " s ago" : s < 5400 ? Math.round(s / 60) + " min ago"
+    : s < 129600 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago";
+  const initials = (name) => name.split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join("");
+  const icon = (id) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("class", "ico");
+    const u = document.createElementNS("http://www.w3.org/2000/svg", "use"); u.setAttribute("href", "#" + id); s.append(u); return s; };
+  const stat = (id, text, ok = true) => { const n = $(id); n.replaceChildren(); if (text) n.append(el("i", "pip " + (ok ? "ok" : "warn")), el("span", "", text)); };
   const length = (n) => n == null ? null : Math.floor(n / 60000) + "m " + String(Math.round(n % 60000 / 1000)).padStart(2, "0") + "s";
 
   // ---- which screen
-  const VIEWS = ["call", "live", "calls", "safeguards"];
+  const VIEWS = ["call", "live", "schedule", "calls", "system", "safeguards"];
   function route() {
     let v = location.hash.slice(1);
     if (v === "latest") v = "live";
     if (v === "edges") v = "safeguards";
+    if (v === "how") v = "system";
     if (!VIEWS.includes(v)) v = PINNED ? "live" : "call";
     for (const name of VIEWS) $("view-" + name).hidden = name !== v;
     document.querySelectorAll("#nav a").forEach(a => a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
@@ -53,8 +60,12 @@
     if (!c) return;
     tenant = c.id;
     document.querySelectorAll("#companies button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === c.id)));
-    $("dial").hidden = !c.phone;
-    if (c.phone) { $("dial-link").textContent = dialable(c.phone); $("dial-link").href = "tel:" + c.phone; }
+    $("co-name").textContent = c.name; $("co-mark").textContent = initials(c.name); $("co").open = false;
+    week = null; schedKey = ""; seenVisits = null; sched();
+    const dial = $("dial-link"); $("dial").hidden = false; dial.classList.toggle("none", !c.phone);
+    $("dial").firstElementChild.textContent = c.phone ? "Call from any phone" : "No phone number for this company yet";
+    if (c.phone) { dial.textContent = dialable(c.phone); dial.href = "tel:" + c.phone; }
+    else { dial.textContent = "Browser calls only"; dial.removeAttribute("href"); }
     const mins = Math.round((c.max_call_seconds || 240) / 60);
     $("note-limits").textContent = `Both companies are made up. Calls are transcribed, so use made-up details. A call ends after ${spoken(mins)} minutes.`;
     $("fault-box").hidden = !c.faults;
@@ -66,10 +77,16 @@
   fetch("/api/v1/companies").then(r => r.json()).then(list => {
     companyList = list;
     const bar = $("companies");
-    for (const c of list) { const b = el("button", "", c.name); b.type = "button"; b.dataset.id = c.id; b.addEventListener("click", () => { if (!live) pick(c.id); }); bar.append(b); }
+    for (const c of list) {
+      const b = el("button"); b.type = "button"; b.dataset.id = c.id;
+      b.append(el("span", "mark", initials(c.name)), el("span", "", c.name), icon("i-check"));
+      b.addEventListener("click", () => { if (!live) pick(c.id); else $("co").open = false; });
+      bar.append(b);
+    }
     bar.hidden = list.length < 2;
     pick(tenant);
   }).catch(() => {});
+  document.addEventListener("click", (e) => { if (!$("co").contains(e.target)) $("co").open = false; });
 
   // ---- what to break on purpose
   function describeFault() {
@@ -93,10 +110,132 @@
       $("t-repaired").textContent = s.incidents.repaired;
       $("t-repaired-label").textContent = "put right without a person" + (s.incidents.avg_seconds_to_repair == null ? "" : ", in about " + Math.round(s.incidents.avg_seconds_to_repair) + " s");
       $("t-refused").textContent = s.unsigned_requests_refused;
-      const beat = s.checker_last_seen_seconds_ago;
-      $("beat").textContent = beat == null ? "Checker: not seen yet" : beat < 90 ? "Checker: running" : "Checker: silent for " + Math.round(beat / 60) + " min";
-    } catch { $("beat").textContent = "Checker: offline"; }
+      $("f-reply").textContent = ms(organic?.e2e_p50_ms);
+      system(s, Object.values(s.promises).reduce((n, p) => n + count(p), 0));
+    } catch { health("Not reachable", false); }
   }
+
+  function health(text, ok) { $("beat").replaceChildren(el("i", "pip " + (ok ? "ok" : "warn")), el("span", "", text)); }
+  // Each part of the system, with the newest thing known about it.
+  function system(s, checked) {
+    const a = s.activity || {}, m = s.mirror, beat = s.checker_last_seen_seconds_ago;
+    const checkerOk = beat != null && beat < 90, flowsOk = m.last_drift_check_seconds_ago != null && m.last_drift_check_seconds_ago < 420;
+    const copyOk = !m.dead && m.waiting < 10;
+    health(!checkerOk ? "Checker is silent" : !flowsOk ? "Workflows are silent" : !a.voice_on ? "Voice is not connected"
+      : !copyOk ? "Calendar copy is behind" : "All parts running", checkerOk && flowsOk && a.voice_on && copyOk);
+    stat("s-voice", a.voice_on ? "Last call " + ago(a.last_call_seconds_ago) : "Not connected", !!a.voice_on);
+    stat("s-flows", `${s.tools.calls} requests, 95% within ${Math.round(s.tools.p95_ms ?? 0)} ms. ${s.unsigned_requests_refused} forged ones refused.`, flowsOk);
+    stat("s-db", a.visits_ahead == null ? "" : a.visits_ahead + (a.visits_ahead === 1 ? " visit ahead" : " visits ahead"));
+    const google = m.target === "google";
+    $("cal-name").textContent = google ? "Google Calendar and Sheet" : "Calendar and sheet";
+    $("cal-where").textContent = google ? "Google’s cloud" : "This server, a built-in stand-in for Google Calendar";
+    stat("s-cal", `${m.mirrored} copied, ${m.waiting} waiting. Compared ${ago(m.last_drift_check_seconds_ago)}.`, copyOk && flowsOk);
+    stat("s-check", checkerOk ? `Running. ${checked} promises checked.` : "Silent since " + ago(beat), checkerOk);
+    const i = s.incidents;
+    stat("s-repair", `${i.repaired} repaired` + (i.avg_seconds_to_repair == null ? "" : `, about ${Math.round(i.avg_seconds_to_repair)} s after the call`));
+    stat("s-person", `${i.handed_to_person} handed over, ${i.open} open`, !i.open);
+  }
+  // The newest real call, as a path through the parts.
+  function trace(calls) {
+    const c = calls.find(x => x.origin !== "simulated" && x.ended_at && x.checked && (x.tools.length || x.verdicts.length));
+    const line = $("sys-trace");
+    document.querySelectorAll(".node.used").forEach(n => n.classList.remove("used"));
+    line.hidden = !c;
+    if (!c) return;
+    const booked = c.tools.filter(t => t.ok && ["book_visit", "reschedule_visit", "cancel_visit"].includes(t.tool)).length;
+    const bad = c.verdicts.filter(v => NEEDS_REPAIR.includes(v.verdict)).length, fixed = c.incidents.filter(i => i.status === "repaired").length;
+    const used = ["n-caller", "n-voice"];
+    if (c.tools.length) used.push("n-flows", "n-db");
+    if (booked) used.push("n-cal");
+    if (c.checked) used.push("n-check");
+    if (c.incidents.length) used.push("n-repair");
+    if (c.incidents.some(i => i.status !== "repaired")) used.push("n-person");
+    used.forEach(id => $(id).classList.add("used"));
+    const n = c.verdicts.filter(v => v.verdict !== "repaired").length;
+    const parts = [`${c.tools.length} ${c.tools.length === 1 ? "request" : "requests"} through the workflows`
+      + (c.tools.length ? `, the slowest ${Math.max(...c.tools.map(t => t.ms))} ms` : ""),
+      `${n} ${n === 1 ? "promise" : "promises"} checked`];
+    if (bad) parts.push(`${bad} found untrue`);
+    if (fixed) parts.push(`${fixed} repaired`);
+    line.replaceChildren(el("b", "", "The latest call, " + ago((Date.now() - new Date(c.ended_at)) / 1000) + ": "), parts.join(", ") + ". The parts it touched are outlined.");
+  }
+
+  // ---- the week's visits
+  let week = null, schedKey = "", seenVisits = null;
+  const date = (iso) => new Date(iso + "T12:00:00");
+  const clock = (hm) => { let [h, m] = hm.split(":").map(Number); const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return (m ? h + ":" + String(m).padStart(2, "0") : h) + " " + ap; };
+  const span = (s) => { const a = clock(s.start), b = clock(s.end); return (a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a) + " to " + b; };
+  const job = (j) => { const w = words(j); return w[0].toUpperCase() + w.slice(1); };
+  async function sched() {
+    try {
+      const q = new URLSearchParams({ tenant }); if (week) q.set("start", week);
+      const s = await (await fetch("/api/v1/schedule?" + q)).json();
+      if (s.tenant !== tenant || !s.days) return;
+      if (s.this_week) facts(s);
+      const key = JSON.stringify(s, (k, v) => k === "booked_seconds_ago" ? undefined : v);
+      if (key !== schedKey) { schedKey = key; drawSchedule(s); }
+    } catch { /* keep what is on screen */ }
+  }
+  function facts(s) {
+    let next = null;
+    for (const d of s.days) { const slot = d.slots.find(x => !x.past && x.visits.length < s.crews.length); if (slot) { next = [d, slot]; break; } }
+    const today = s.days.findIndex(d => d.today);
+    $("f-next").textContent = !next ? "Next week" : (next[0].today ? "Today" : s.days.indexOf(next[0]) === today + 1 ? "Tomorrow"
+      : date(next[0].date).toLocaleDateString("en-US", { weekday: "long" })) + ", " + span(next[1]);
+    $("f-week").textContent = s.visits + (s.visits === 1 ? " visit" : " visits");
+  }
+  function drawSchedule(s) {
+    const a = date(s.days[0].date), b = date(s.days[6].date), month = (d) => d.toLocaleDateString("en-US", { month: "long" });
+    $("sched-range").textContent = a.getMonth() === b.getMonth() ? `${a.getDate()} to ${b.getDate()} ${month(b)} ${b.getFullYear()}`
+      : `${a.getDate()} ${month(a)} to ${b.getDate()} ${month(b)} ${b.getFullYear()}`;
+    $("sched-count").textContent = s.visits ? s.visits + (s.visits === 1 ? " visit booked" : " visits booked") : "Nothing booked";
+    const win = s.window_minutes === 120 ? "two-hour" : s.window_minutes === 60 ? "one-hour" : s.window_minutes + "-minute";
+    $("sched-sub").textContent = `Every visit the front desk has booked for ${s.name}. Each ${win} window takes up to ${spoken(s.crews.length)}.`;
+    const cal = $("sched-cal"); cal.replaceChildren();
+    if (s.calendar.target !== "google") cal.textContent = "Copied to a built-in calendar stand-in";
+    else if (s.calendar.url) { const l = el("a", "", "Open in Google Calendar"); l.href = s.calendar.url; l.target = "_blank"; l.rel = "noopener"; cal.append(l); }
+    else cal.textContent = "Copied to Google Calendar";
+    $("wk-now").disabled = s.this_week;
+
+    const first = seenVisits === null; if (first) seenVisits = new Set();
+    const crew = Object.fromEntries(s.crews.map(c => [c.id, c.name]));
+    const rows = [...new Set(s.days.flatMap(d => d.slots.map(x => x.start)))].sort();
+    const cells = [el("div", "c1 r1")];
+    const place = (n, col, row, rowSpan = 1) => { n.style.gridColumn = col; n.style.gridRow = row + (rowSpan > 1 ? " / span " + rowSpan : ""); if (col === 1) n.classList.add("c1"); if (row === 1) n.classList.add("r1"); cells.push(n); return n; };
+    s.days.forEach((d, i) => {
+      const h = el("div", "dayh" + (d.today ? " today" : "")); h.setAttribute("role", "columnheader");
+      h.append(date(d.date).toLocaleDateString("en-US", { weekday: "short" }), el("b", "", String(date(d.date).getDate())));
+      place(h, i + 2, 1);
+    });
+    rows.forEach((start, r) => {
+      const any = s.days.flatMap(d => d.slots).find(x => x.start === start);
+      place(el("div", "timeh", span(any)), 1, r + 2);
+    });
+    s.days.forEach((d, i) => {
+      if (!d.slots.length) { place(el("div", "shut", d.closed_for ? "Closed for " + d.closed_for : "Closed"), i + 2, 2, Math.max(rows.length, 1)); return; }
+      rows.forEach((start, r) => {
+        const slot = d.slots.find(x => x.start === start);
+        if (!slot) { place(el("div", "shut", ""), i + 2, r + 2); return; }
+        const cell = el("div", "cell" + (slot.past ? " past" : "") + (d.today ? " today" : ""));
+        for (const v of slot.visits) {
+          const isNew = !first && !seenVisits.has(v.ref); seenVisits.add(v.ref);
+          const chip = el("div", "visit" + (v.status === "completed" ? " done" : "") + (v.origin === "simulated" ? " test" : "") + (isNew ? " new" : ""));
+          chip.append(el("b", "", job(v.job_type)), el("small", "", (crew[v.crew] || v.crew) + ", " + v.ref + (v.origin === "simulated" ? ", test" : "")));
+          chip.title = v.calendar === "done" ? "Copied to the calendar" : v.calendar === "pending" ? "Waiting to be copied to the calendar" : "";
+          cell.append(chip);
+        }
+        const free = s.crews.length - slot.visits.length;
+        if (!slot.past && free > 0) cell.append(el("span", "free", free === s.crews.length ? "Free" : free + " more free"));
+        place(cell, i + 2, r + 2);
+      });
+    });
+    $("sched").replaceChildren(...cells);
+  }
+  const shift = (days) => { const base = schedKey ? JSON.parse(schedKey).week_start : null; if (!base) return;
+    const d = date(base); d.setDate(d.getDate() + days); week = d.toISOString().slice(0, 10); sched(); };
+  $("wk-prev").addEventListener("click", () => shift(-7));
+  $("wk-next").addEventListener("click", () => shift(7));
+  $("wk-now").addEventListener("click", () => { week = null; sched(); });
 
   // ---- one call
   function found(v) {
@@ -119,6 +258,7 @@
   // One word for how a call ended up, for the list.
   function result(c) {
     if (!c.ended_at && !c.checked) return ["In progress", ""];
+    if (c.ended_at && !c.duration_ms) return ["Did not connect", ""];
     if (!c.checked) return ["Checking", ""];
     if (c.incidents.some(i => i.status !== "repaired")) return ["Needs a person", "person"];
     if (c.verdicts.some(v => v.verdict === "repaired")) return ["Repaired", "repaired"];
@@ -186,7 +326,9 @@
       const list = $("feed");
       if (!shown.length) list.replaceChildren(el("p", "empty", filter === "tests" ? "No automated tests have run yet." : "No calls yet. Dial the number or call from this browser."));
       else list.replaceChildren(...shown.map(entry));
-      latest(all);
+      const recent = all.filter(c => c.origin !== "simulated").slice(0, 3);
+      $("recent-box").hidden = !recent.length; $("recent").replaceChildren(...recent.map(entry));
+      latest(all); trace(all);
       firstPaint = false;
     } catch { /* keep what is on screen */ }
   }
@@ -202,8 +344,7 @@
     const waitingForMine = !c && myCall && live;
     // ?call=<id> keeps this screen on one earlier call, to show it again later.
     if (!c && !waitingForMine && PINNED) c = calls.find(x => x.call_id === PINNED) || null;
-    if (!c && !waitingForMine) c = calls.find(x => x.origin !== "simulated"
-      && Date.now() - new Date(x.ended_at || x.started_at || x.created_at) < RECENT_MS) || null;
+    if (!c && !waitingForMine) c = calls.find(x => x.origin !== "simulated" && (!x.ended_at || x.duration_ms > 0)) || null;
     const on = !!c || waitingForMine;
     $("latest-empty").hidden = on; $("latest-body").hidden = !on;
     const meta = $("latest-meta"); meta.replaceChildren();
@@ -227,16 +368,18 @@
     const add = (text, cls = "", right = "") => steps.push([text, cls, right]);
     if (!c) { if (myFault) add("Set to break: " + words(myFault)); add("Waiting for the call to connect", "wait"); }
     else {
-      add("Call answered" + (c.e2e_p50 ? ". It replies in about " + ms(c.e2e_p50) : ""));
+      add(c.ended_at && !c.duration_ms ? "The call did not connect" : "Call answered" + (c.e2e_p50 ? ". It replies in about " + ms(c.e2e_p50) : ""));
       for (const t of c.tools) add((TOOL[t.tool] || words(t.tool)) + (t.ok ? "" : ", it failed"), t.ok ? "" : "bad", t.ms + " ms");
       if (going) add(c.tools.length ? "Call in progress" : "Talking", "wait");
       else if (!c.checked) add("Call ended. Checking what was promised", "wait");
       else {
         if (!c.verdicts.length) add("Checked: nothing was promised");
-        for (const v of c.verdicts) add("Checked: " + VERDICT[v.verdict].toLowerCase() + ". " + v.reason, NEEDS_REPAIR.includes(v.verdict) ? "bad" : "");
+        const checked = (v) => add("Checked: " + VERDICT[v.verdict].toLowerCase() + ". " + v.reason, NEEDS_REPAIR.includes(v.verdict) ? "bad" : "");
+        c.verdicts.filter(v => v.verdict !== "repaired").forEach(checked);
         if (c.verdicts.some(v => NEEDS_REPAIR.includes(v.verdict)) && !c.incidents.length) add("Putting it right", "wait");
         for (const i of c.incidents) for (const s of i.steps) add("Repair: " + (STEP[s.step] || s.step));
         if (c.incidents.some(i => i.status === "repaired") && !c.verdicts.some(v => v.verdict === "repaired")) add("Checking the repair", "wait");
+        c.verdicts.filter(v => v.verdict === "repaired").forEach(checked);
       }
     }
     const list = $("latest-steps");
@@ -267,7 +410,7 @@
   // ---- calling
   function idle(message) {
     live = false; $("hang").hidden = true; button.disabled = false; button.classList.remove("live"); $("lead-go").disabled = false;
-    button.textContent = "Call from this browser";
+    button.lastElementChild.textContent = "Call from this browser";
     if (message !== undefined) status.textContent = message;
     feed();
   }
@@ -287,11 +430,13 @@
         client = new RetellWebClient();
         client.on("call_started", () => { status.textContent = "Connected. Say hello."; });
         client.on("call_ended", () => idle("Call ended."));
+        client.on("agent_start_talking", () => { if (live) status.textContent = "The agent is speaking."; });
+        client.on("agent_stop_talking", () => { if (live) status.textContent = "Listening."; });
         client.on("error", () => { client.stopCall(); idle("The call dropped. You can try again."); });
       }
       await client.startCall({ callId: call.call_id, accessToken: call.access_token, transport: call.transport, iceServers: call.ice_servers });
       live = true; myCall = call.call_id; latest([]); location.hash = "#live";
-      button.disabled = false; button.classList.add("live"); button.textContent = "Hang up";
+      button.disabled = false; button.classList.add("live"); button.lastElementChild.textContent = "Hang up";
       status.textContent = (lead ? "It is calling you. " : "Connecting… ") + "Allow the microphone if your browser asks.";
     } catch { idle("The call could not connect. Allow the microphone and try again."); }
   }
@@ -312,4 +457,4 @@
   });
 
   score(); feed();
-  setInterval(() => { if (!document.hidden) { feed(); score(); } }, 3000);
+  setInterval(() => { if (!document.hidden) { feed(); score(); sched(); } }, 3000);

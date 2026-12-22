@@ -7,125 +7,244 @@
 <meta name="description" content="An AI receptionist that answers the phone and books visits, and a separate check of everything it promised on each call.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@85..100,400..700&display=swap" rel="stylesheet">
 <style>
 /*CSS*/
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-phone" viewBox="0 0 20 20"><path d="M6.6 3.2 4.4 3.6c-.7.2-1.2.8-1.1 1.6.6 6 5.5 10.9 11.5 11.5.7.1 1.4-.4 1.6-1.1l.4-2.2c.1-.6-.2-1.2-.8-1.4l-2.5-1c-.5-.2-1.1-.1-1.4.4l-.7.9c-1.7-.8-3-2.1-3.8-3.8l.9-.7c.4-.3.6-.9.4-1.4l-1-2.5c-.2-.6-.8-.9-1.4-.8Z"/></symbol>
+  <symbol id="i-live" viewBox="0 0 20 20"><path d="M2.5 10h3l2-5 3.5 10 2.5-7 1.5 2h2.5"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 20 20"><rect x="3" y="4.5" width="14" height="12.5" rx="2"/><path d="M3 8.5h14M7 2.5v3.5M13 2.5v3.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 20 20"><path d="M7 5.5h10M7 10h10M7 14.5h10"/><circle cx="3.6" cy="5.5" r=".6"/><circle cx="3.6" cy="10" r=".6"/><circle cx="3.6" cy="14.5" r=".6"/></symbol>
+  <symbol id="i-flow" viewBox="0 0 20 20"><rect x="2.5" y="3" width="5.5" height="5" rx="1.2"/><rect x="12" y="12" width="5.5" height="5" rx="1.2"/><path d="M8 5.5h4.5a2.2 2.2 0 0 1 2.2 2.2V12"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 20 20"><path d="M10 2.5 4 4.8v4.7c0 3.7 2.5 6.3 6 8 3.5-1.7 6-4.3 6-8V4.8Z"/><path d="m7.4 10 1.9 1.9 3.4-3.7"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 20 20"><path d="m5 10.5 3.3 3.3L15 6.5"/></symbol>
+</svg>
 <div class="app">
   <aside class="side">
-    <a class="brand" href="#call">Front Desk Ledger</a>
+    <details class="co" id="co">
+      <summary aria-label="Change company">
+        <span class="mark" id="co-mark">FD</span>
+        <span class="co-name"><b id="co-name">Front Desk Ledger</b><small>Front desk</small></span>
+        <svg class="ico chev"><use href="#i-chev"/></svg>
+      </summary>
+      <div class="co-menu" id="companies" role="group" aria-label="Company"></div>
+    </details>
     <nav id="nav" aria-label="Sections">
-      <a href="#call" data-view="call">Call</a>
-      <a href="#live" data-view="live">Live call<i class="livedot" id="nav-live" hidden></i></a>
-      <a href="#calls" data-view="calls">All calls</a>
-      <a href="#safeguards" data-view="safeguards">Safeguards</a>
+      <span class="nav-h">Front desk</span>
+      <a href="#call" data-view="call"><svg class="ico"><use href="#i-phone"/></svg>Call</a>
+      <a href="#live" data-view="live"><svg class="ico"><use href="#i-live"/></svg>Live call<i class="livedot" id="nav-live" hidden></i></a>
+      <a href="#schedule" data-view="schedule"><svg class="ico"><use href="#i-cal"/></svg>Schedule</a>
+      <a href="#calls" data-view="calls"><svg class="ico"><use href="#i-list"/></svg>Calls</a>
+      <span class="nav-h">Behind it</span>
+      <a href="#system" data-view="system"><svg class="ico"><use href="#i-flow"/></svg>How it runs</a>
+      <a href="#safeguards" data-view="safeguards"><svg class="ico"><use href="#i-shield"/></svg>Safeguards</a>
     </nav>
     <div class="side-foot">
-      <p id="beat">Checker: checking</p>
+      <a class="health" href="#system" id="beat"><i class="pip"></i><span>Checking</span></a>
       <p>Demo. The companies are made up.</p>
     </div>
   </aside>
 
   <main>
     <section class="view" id="view-call" aria-labelledby="call-h">
-      <h1 id="call-h">Call the front desk</h1>
-      <p class="sub">An AI receptionist answers for a small business and books visits. After each call, everything it promised is checked against what was really booked.</p>
-
-      <div class="seg" id="companies" role="group" aria-label="Which company to call" hidden></div>
-
-      <div class="callcard">
-        <div class="dial" id="dial" hidden>
-          <span class="label">By phone</span>
-          <a id="dial-link"></a>
+      <header class="vh">
+        <div>
+          <h1 id="call-h">Front desk line</h1>
+          <p class="sub">An AI receptionist answers, books visits, and everything it promised is checked after the call.</p>
         </div>
-        <div class="browser">
-          <span class="label">Or without a phone</span>
-          <button id="call" type="button">Call from this browser</button>
-          <p id="status" role="status" aria-live="polite"></p>
+      </header>
+      <div class="hero">
+        <div class="hero-main">
+          <div class="dial" id="dial" hidden>
+            <span class="label">Call from any phone</span>
+            <a id="dial-link"></a>
+          </div>
+          <div class="hero-actions">
+            <button id="call" type="button"><svg class="ico"><use href="#i-phone"/></svg><span>Call from this browser</span></button>
+            <p id="status" role="status" aria-live="polite"></p>
+          </div>
         </div>
+        <dl class="facts" id="facts">
+          <div><dt>Next free time</dt><dd id="f-next">–</dd></div>
+          <div><dt>Booked this week</dt><dd id="f-week">–</dd></div>
+          <div><dt>Typical time to reply</dt><dd id="f-reply">–</dd></div>
+        </dl>
       </div>
 
-      <div class="options">
-        <div class="opt" id="fault-box">
-          <label for="fault">Break something on this call</label>
+      <div class="settings">
+        <div class="setting" id="fault-box">
+          <div>
+            <label for="fault">Break something on this call</label>
+            <p id="fault-what">The call goes through untouched.</p>
+          </div>
           <select id="fault"><option value="">Nothing, a normal call</option></select>
-          <p class="fine" id="fault-what">The call goes through untouched.</p>
         </div>
-        <form class="opt" id="lead">
-          <label for="issue">Have it call you about</label>
-          <div class="row">
-            <select id="issue" required></select>
+        <form class="setting" id="lead">
+          <div>
+            <label for="issue">Have it call you</label>
+            <label class="consent"><input type="checkbox" id="consent" required><span id="consent-text">You may call me back in this browser tab now. I know this is a demo and the call is transcribed.</span></label>
+          </div>
+          <div class="pair">
+            <select id="issue" required aria-label="What the call is about"></select>
             <button type="submit" class="quiet" id="lead-go">Call me</button>
           </div>
-          <label class="consent"><input type="checkbox" id="consent" required><span id="consent-text">You may call me back in this browser tab now. I know this is a demo and the call is transcribed.</span></label>
         </form>
+      </div>
+      <div id="recent-box" hidden>
+        <div class="recent-h"><h2 class="h2">Recent calls</h2><a href="#calls">All calls</a></div>
+        <div id="recent"></div>
       </div>
       <p class="fine" id="note-limits">Both companies are made up. Calls are transcribed, so use made-up details.</p>
     </section>
 
     <section class="view" id="view-live" aria-labelledby="latest-h" hidden>
-      <div class="vh">
-        <h1 id="latest-h">Live call</h1>
-        <div class="meta" id="latest-meta"></div>
+      <header class="vh">
+        <div>
+          <h1 id="latest-h">Live call</h1>
+          <div class="meta" id="latest-meta"></div>
+        </div>
         <button type="button" class="quiet hang" id="hang" hidden>Hang up</button>
-      </div>
+      </header>
       <div id="latest">
-        <p class="empty" id="latest-empty">No call in the last half hour. A call shows up here as it happens.</p>
+        <p class="empty" id="latest-empty">No calls yet. A call shows up here as it happens.</p>
         <div id="latest-body" hidden>
           <div class="live-grid">
-            <div class="card">
-              <h2>What happened</h2>
+            <div>
+              <h2 class="h3">What happened</h2>
               <ol class="steps" id="latest-steps" aria-live="polite"></ol>
             </div>
-            <div class="card cost" id="latest-cost"></div>
+            <div class="cost" id="latest-cost"></div>
           </div>
           <div id="latest-promises"></div>
         </div>
       </div>
     </section>
 
-    <section class="view" id="view-calls" aria-labelledby="calls-h" hidden>
-      <div class="vh">
-        <h1 id="calls-h">All calls</h1>
-        <div class="seg filters" role="group" aria-label="Which calls to show">
-          <button type="button" data-filter="people" aria-pressed="true">Calls</button>
-          <button type="button" data-filter="tests" aria-pressed="false">Automated tests</button>
-          <button type="button" data-filter="all" aria-pressed="false">Everything</button>
+    <section class="view" id="view-schedule" aria-labelledby="sched-h" hidden>
+      <header class="vh">
+        <div>
+          <h1 id="sched-h">Schedule</h1>
+          <p class="sub" id="sched-sub">Every visit the front desk has booked.</p>
         </div>
+        <div class="weeknav">
+          <button type="button" class="quiet sq" id="wk-prev" aria-label="Previous week">‹</button>
+          <button type="button" class="quiet" id="wk-now">This week</button>
+          <button type="button" class="quiet sq" id="wk-next" aria-label="Next week">›</button>
+        </div>
+      </header>
+      <div class="sched-bar">
+        <b id="sched-range"></b>
+        <span id="sched-count"></span>
+        <span class="push" id="sched-cal"></span>
       </div>
-      <div class="stats">
-        <div><b id="t-answer">–</b><span>typical time to reply</span></div>
-        <div><b id="t-checked">–</b><span>promises checked, tests included</span></div>
-        <div><b id="t-repaired">–</b><span id="t-repaired-label">put right without a person</span></div>
-        <div><b id="t-refused">–</b><span>forged requests refused</span></div>
+      <div class="sched-wrap"><div class="sched" id="sched" role="table" aria-label="Visits this week"></div></div>
+      <p class="fine" id="sched-note">Times are the company’s local time. Customer names, addresses and numbers are never shown here.</p>
+    </section>
+
+    <section class="view" id="view-calls" aria-labelledby="calls-h" hidden>
+      <header class="vh">
+        <div>
+          <h1 id="calls-h">Calls</h1>
+          <p class="sub">Every call, and whether what the agent said turned out to be true.</p>
+        </div>
+      </header>
+      <dl class="figures">
+        <div><dd id="t-answer">–</dd><dt>typical time to reply</dt></div>
+        <div><dd id="t-checked">–</dd><dt>promises checked, tests included</dt></div>
+        <div><dd id="t-repaired">–</dd><dt id="t-repaired-label">put right without a person</dt></div>
+        <div><dd id="t-refused">–</dd><dt>forged requests refused</dt></div>
+      </dl>
+      <div class="tabs filters" role="group" aria-label="Which calls to show">
+        <button type="button" data-filter="people" aria-pressed="true">Calls</button>
+        <button type="button" data-filter="tests" aria-pressed="false">Automated tests</button>
+        <button type="button" data-filter="all" aria-pressed="false">Everything</button>
       </div>
       <div class="log-head" aria-hidden="true"><span>When</span><span>Company</span><span>How</span><span>Length</span><span>Cost</span><span>Result</span></div>
       <div id="feed"><p class="empty">Loading calls…</p></div>
     </section>
 
+    <section class="view" id="view-system" aria-labelledby="sys-h" hidden>
+      <header class="vh">
+        <div>
+          <h1 id="sys-h">How it runs</h1>
+          <p class="sub">Five parts, each with one job. The figures are live.</p>
+        </div>
+      </header>
+      <p class="trace" id="sys-trace" hidden></p>
+
+      <h2 class="lane-h">During a call</h2>
+      <ol class="lane">
+        <li class="node" id="n-caller"><small>Caller</small><b>Phone or browser</b><p>Dials the number, or presses the call button on this page.</p><span class="where">Anywhere</span></li>
+        <li class="wire"><span>speech</span></li>
+        <li class="node" id="n-voice"><small>Voice</small><b>Retell</b><p>Hears the caller, runs the language model, speaks the reply.</p><span class="stat" id="s-voice"></span><span class="where">Retell’s cloud</span></li>
+        <li class="wire"><span>signed request</span></li>
+        <li class="node" id="n-flows"><small>Workflows</small><b>n8n</b><p>Checks the signature, then runs what the agent asked for.</p><span class="stat" id="s-flows"></span><span class="where">This server</span></li>
+        <li class="wire"><span>one function call</span></li>
+        <li class="node" id="n-db"><small>Bookings</small><b>Postgres</b><p>Decides whether the time can be taken, and stores the visit.</p><span class="stat" id="s-db"></span><span class="where">This server</span></li>
+        <li class="wire"><span>copy, with retries</span></li>
+        <li class="node" id="n-cal"><small>Calendar</small><b id="cal-name">Calendar and sheet</b><p>A copy for people to look at. Never the source of truth.</p><span class="stat" id="s-cal"></span><span class="where" id="cal-where">This server</span></li>
+      </ol>
+
+      <h2 class="lane-h">After the call</h2>
+      <ol class="lane after">
+        <li class="node" id="n-check"><small>Checker</small><b>A separate service</b><p>Lists what the agent promised and looks for each thing. It can read bookings and cannot change them.</p><span class="stat" id="s-check"></span><span class="where">This server</span></li>
+        <li class="wire"><span>anything untrue</span></li>
+        <li class="node" id="n-repair"><small>Repair</small><b>A workflow, every 10 seconds</b><p>Books the visit again or moves it back, if that matches what the caller heard.</p><span class="stat" id="s-repair"></span><span class="where">This server</span></li>
+        <li class="wire"><span>if it cannot</span></li>
+        <li class="node" id="n-person"><small>A person</small><b>An urgent task</b><p>With a deadline that is tracked, so nothing is left hanging.</p><span class="stat" id="s-person"></span><span class="where">The office</span></li>
+      </ol>
+
+      <h2 class="h2">Who decides what</h2>
+      <dl class="decide">
+        <div><dt>The language model</dt><dd>What to say next, and which request to make. It never writes a booking itself.</dd></div>
+        <div><dt>The database</dt><dd>Whether a visit is allowed. Two visits for one crew cannot overlap, however many requests arrive at once.</dd></div>
+        <div><dt>The checker</dt><dd>Whether what was said on the call was true. It is separate code with read-only access.</dd></div>
+      </dl>
+
+      <h2 class="h2">The workflows</h2>
+      <table class="flows">
+        <tbody>
+          <tr><th scope="row">Verify</th><td>Refuses any request not signed by the voice platform, or older than five minutes.</td><td>Every request</td></tr>
+          <tr><th scope="row">Tools</th><td>What the agent can ask for: service area, open times, book, find, move, cancel, page the technician, take a message.</td><td>During the call</td></tr>
+          <tr><th scope="row">After the call</th><td>Stores the call once, with its cost and speed, and starts any follow-ups.</td><td>When a call ends</td></tr>
+          <tr><th scope="row">Repair</th><td>Puts right what the checker found, then waits for the checker to confirm it.</td><td>Every 10 seconds</td></tr>
+          <tr><th scope="row">Calendar copy</th><td>Sends each booking to the calendar and the sheet, off the call, retrying until it lands.</td><td>Every 30 seconds</td></tr>
+          <tr><th scope="row">Calendar watch</th><td>Compares the calendar with the bookings and reports any difference.</td><td>Every 5 minutes</td></tr>
+          <tr><th scope="row">Follow-ups</th><td>Messages for a caller who hung up before booking. They stop the moment the caller books.</td><td>After a missed booking</td></tr>
+          <tr><th scope="row">Reminders</th><td>Visit reminders and a daily summary for the owner.</td><td>Every 10 minutes</td></tr>
+          <tr><th scope="row">Call back</th><td>Rings someone who asked for a call on this page.</td><td>On request</td></tr>
+          <tr><th scope="row">Owner messages</th><td>Call summaries and “needs a person” alerts, queued for the owner.</td><td>Every 20 seconds</td></tr>
+          <tr><th scope="row">Errors</th><td>Catches a workflow that crashes and records it as an incident.</td><td>On any failure</td></tr>
+        </tbody>
+      </table>
+
+      <h2 class="h2">What connects next</h2>
+      <ul class="next">
+        <li><b>Calling out to a real phone.</b> Today the call-back rings this browser tab.</li>
+        <li><b>Sending texts.</b> Follow-ups and reminders are written and held, not sent.</li>
+        <li><b>Passing a live call to a person.</b> Today it pages someone and promises a call back.</li>
+        <li><b>A customer system.</b> The copy that goes to the sheet can go to a CRM the same way.</li>
+      </ul>
+    </section>
+
     <section class="view" id="view-safeguards" aria-labelledby="safe-h" hidden>
-      <h1 id="safe-h">Safeguards</h1>
-      <p class="sub">What goes wrong on real phone lines, and what happens here when it does. Each line has an automated test behind it.</p>
+      <header class="vh">
+        <div>
+          <h1 id="safe-h">Safeguards</h1>
+          <p class="sub">What goes wrong on real phone lines, and what happens here when it does. Each line has an automated test behind it.</p>
+        </div>
+      </header>
       <table class="edges">
         <tbody>
 <!--EDGE_ROWS-->
         </tbody>
       </table>
-
-      <h2 class="h2">How a call is handled</h2>
-      <ol class="how">
-        <li><b>The agent asks, the database books.</b> The visit is written by the database, and the sentence the caller hears is built from the stored row.</li>
-        <li><b>A separate check runs after the call.</b> It lists what was promised and looks for each thing. It can read bookings and cannot change them.</li>
-        <li><b>What is wrong gets fixed, or handed to a person.</b> A fix only counts once the check has seen it.</li>
-      </ol>
-
-      <h2 class="h2">Not built yet</h2>
-      <ul class="notyet">
-        <li>Calling out to a real phone. The call-back rings this browser tab.</li>
-        <li>Sending texts. Follow-ups and reminders are written and held.</li>
-        <li>Passing a live call to a person. It pages someone and promises a call back, with a deadline that is tracked.</li>
+      <h2 class="h2">Not measured yet</h2>
+      <ul class="next">
         <li>Noisy lines and strong accents have been checked by ear on a few calls, not measured.</li>
         <li>It runs on one small computer and has carried no real customers.</li>
       </ul>
