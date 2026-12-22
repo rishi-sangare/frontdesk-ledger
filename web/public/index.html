@@ -4,354 +4,345 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Front Desk Ledger</title>
-<meta name="description" content="A voice agent that books visits, and a separate checker that compares what it said on every call with what actually exists.">
+<meta name="description" content="An AI receptionist that answers the phone and books visits, and a separate check of everything it promised on each call.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  :root {
-    color-scheme: dark;
-    --bg: #0d1015; --panel: #141920; --panel-2: #10141a; --line: #232b36; --line-2: #2e3846;
-    --text: #e7eaef; --muted: #98a2b1; --faint: #6b7686;
-    --amber: #f2b84b; --kept: #5fd39a; --broken: #ff6f61; --mismatch: #ffa24a; --repaired: #7db8ff; --unrep: #d79bff;
-    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
-  main { max-width: 68rem; margin: 0 auto; padding: 2.5rem 1.25rem 5rem; }
-  h1 { font-size: clamp(1.9rem, 4.5vw, 2.9rem); line-height: 1.08; letter-spacing: -.02em; margin: .6rem 0 .8rem; max-width: 20ch; }
-  h2 { font-size: 1.05rem; margin: 0; letter-spacing: .01em; }
-  p { margin: 0; }
-  .muted { color: var(--muted); }
-  .eyebrow { font: 600 .74rem/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--amber); }
-  .lede { color: var(--muted); max-width: 58ch; font-size: 1.06rem; }
-  .demo-flag { display: inline-block; margin-top: 1rem; font: .8rem/1.3 var(--mono); color: var(--muted); border: 1px dashed var(--line-2); border-radius: .4rem; padding: .35rem .6rem; }
+:root {
+  --ground: #f1f3f6; --surface: #ffffff; --ink: #0f1a2a; --muted: #566275; --faint: #8390a3; --line: #dce1e9;
+  --blue: #2347d9; --blue-dark: #1a37ad;
+  --green: #11734a; --green-bg: #e4f4ec; --red: #b93815; --red-bg: #fcebe5;
+  --teal: #0b6b80; --teal-bg: #e1f2f6; --amber: #8a5a00; --amber-bg: #fbf0d9;
+  --display: "Bricolage Grotesque", "Figtree", system-ui, sans-serif;
+  --text: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html { font-size: 16px; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1rem/1.5 var(--text); -webkit-font-smoothing: antialiased; }
+h1, h2, p, ol, ul { margin: 0; }
+a { color: var(--blue); }
+button, select, input { font: inherit; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 45%, transparent); outline-offset: 2px; }
+[hidden] { display: none !important; }
 
-  .top { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 1.25rem; margin-top: 2.2rem; align-items: start; }
-  @media (max-width: 54rem) { .top { grid-template-columns: 1fr; } }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: .8rem; padding: 1.25rem; }
-  .panel + .panel { margin-top: 1.25rem; }
-  .panel > header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: .8rem; }
-  .small { font-size: .88rem; }
+.app { display: grid; grid-template-columns: 15rem minmax(0, 1fr); min-height: 100vh; }
+.side { background: var(--ink); color: #c9d2e0; padding: 1.5rem 1rem; display: flex; flex-direction: column; gap: 1.75rem; position: sticky; top: 0; height: 100vh; }
+.brand { font: 600 1.15rem/1.2 var(--display); color: #fff; text-decoration: none; padding: 0 .75rem; letter-spacing: -.01em; }
+#nav { display: grid; gap: .15rem; }
+#nav a { display: flex; align-items: center; justify-content: space-between; padding: .6rem .75rem; border-radius: .5rem; color: #c9d2e0; text-decoration: none; font-weight: 500; }
+#nav a:hover { background: rgba(255, 255, 255, .07); color: #fff; }
+#nav a[aria-current="page"] { background: #fff; color: var(--ink); }
+.side-foot { margin-top: auto; padding: 0 .75rem; font-size: .82rem; color: #8f9bb0; display: grid; gap: .35rem; }
+.livedot { width: .55rem; height: .55rem; border-radius: 50%; background: #3ddc97; display: inline-block; animation: pulse 1.4s ease-in-out infinite; }
 
-  fieldset { border: 0; padding: 0; margin: 1rem 0 0; }
-  legend { padding: 0; font-weight: 600; font-size: .92rem; margin-bottom: .5rem; }
-  .faults { display: grid; gap: .4rem; }
-  .fault { display: grid; grid-template-columns: auto 1fr; gap: .1rem .65rem; align-items: start; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: .55rem; cursor: pointer; background: var(--panel-2); }
-  .fault:hover { border-color: var(--line-2); }
-  .fault:has(input:checked) { border-color: var(--amber); background: #1b1a14; }
-  .fault:has(input:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
-  .fault input { margin: .3rem 0 0; accent-color: var(--amber); }
-  .fault b { font-weight: 600; font-size: .94rem; }
-  .fault span { grid-column: 2; color: var(--muted); font-size: .84rem; line-height: 1.4; }
+main { padding: 2.5rem clamp(1.25rem, 4vw, 3.5rem) 4rem; max-width: 68rem; width: 100%; }
+h1 { font: 600 clamp(1.7rem, 3.2vw, 2.2rem)/1.15 var(--display); letter-spacing: -.02em; }
+.sub { color: var(--muted); max-width: 62ch; margin-top: .6rem; font-size: 1.05rem; }
+.h2 { font: 600 1.2rem/1.3 var(--display); margin-top: 2.5rem; }
+.fine { color: var(--faint); font-size: .86rem; margin-top: .9rem; max-width: 70ch; }
+.label { color: var(--muted); font-size: .9rem; font-weight: 500; }
+.vh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; margin-bottom: 1.5rem; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; color: var(--muted); font-size: .92rem; }
+.meta span { display: inline-flex; align-items: center; gap: .45rem; }
+.empty { background: var(--surface); border: 1px dashed var(--line); border-radius: .75rem; padding: 2.5rem 1.5rem; text-align: center; color: var(--muted); }
 
-  .callrow { display: flex; align-items: center; gap: 1rem; margin-top: 1.1rem; flex-wrap: wrap; }
-  button { font: inherit; font-weight: 650; color: #14110a; background: var(--amber); border: 0; border-radius: .55rem; padding: .78rem 1.3rem; cursor: pointer; }
-  button:hover { filter: brightness(1.07); }
-  button:disabled { opacity: .55; cursor: default; }
-  button.live { background: var(--broken); color: #fff; }
-  button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-  #status { min-height: 1.5em; }
-  ul.notes { padding-left: 1.1rem; margin: 0; color: var(--muted); font-size: .9rem; }
-  ul.notes li + li { margin-top: .25rem; }
+.seg { display: inline-flex; background: #e3e7ee; border-radius: .6rem; padding: .2rem; gap: .2rem; margin-top: 1.5rem; }
+.vh .seg { margin-top: 0; }
+.seg button { border: 0; background: transparent; color: var(--muted); padding: .45rem .9rem; border-radius: .45rem; font-weight: 500; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(15, 26, 42, .12); }
 
-  .or { margin-top: 1.3rem; border-top: 1px dashed var(--line-2); padding-top: 1rem; }
-  .or h3 { font-size: .92rem; margin: 0 0 .3rem; }
-  .or form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .6rem; }
-  select { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: .5rem; padding: .55rem .6rem; }
-  select:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-  .consent { display: flex; gap: .5rem; align-items: flex-start; flex-basis: 100%; color: var(--muted); font-size: .86rem; }
-  .consent input { margin-top: .25rem; accent-color: var(--amber); }
-  button.quiet { background: transparent; color: var(--text); border: 1px solid var(--amber); }
-  .companies { display: flex; gap: .35rem; flex-wrap: wrap; margin: 0 0 .9rem; }
-  .companies[hidden] { display: none; }
-  .companies button { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: .35rem .8rem; font-weight: 500; font-size: .88rem; border-radius: 2rem; }
-  .companies button[aria-pressed="true"] { color: var(--text); border-color: var(--amber); }
-  ul.status { list-style: none; padding: 0; margin: .8rem 0 0; font-size: .86rem; color: var(--muted); }
-  ul.status li { padding: .3rem 0; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 1rem; }
-  ul.status b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
-  ul.status a { color: var(--amber); }
+.callcard { margin-top: 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.callcard > div { padding: 1.75rem; display: grid; gap: .6rem; align-content: start; }
+.callcard .browser { border-left: 1px solid var(--line); }
+.callcard .dial[hidden] + .browser { border-left: 0; grid-column: 1 / -1; }
+#dial-link { font: 600 clamp(2rem, 5.2vw, 3.4rem)/1.05 var(--display); letter-spacing: -.03em; color: var(--ink); text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#dial-link:hover { color: var(--blue); }
+#call { justify-self: start; background: var(--blue); color: #fff; border: 0; border-radius: .6rem; padding: .8rem 1.25rem; font-weight: 600; cursor: pointer; }
+#call:hover { background: var(--blue-dark); }
+#call.live { background: var(--red); }
+#call:disabled, .quiet:disabled { opacity: .55; cursor: default; }
+#status { color: var(--muted); font-size: .92rem; min-height: 1.4em; }
 
-  .dial { margin: .9rem 0 .2rem; padding: .9rem 1rem; border: 1px solid var(--line-2); border-radius: .7rem; background: var(--panel-2); display: grid; gap: .35rem; }
-  .dial[hidden] { display: none; }
-  .dial a { color: var(--amber); font: 700 clamp(1.45rem, 6vw, 2.1rem)/1.1 var(--mono); text-decoration: none; white-space: nowrap; letter-spacing: .01em; }
-  .dial a:hover { text-decoration: underline; text-underline-offset: .2em; }
-  .dial span { color: var(--muted); font-size: .86rem; }
-  .edges { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: .92rem; }
-  .edges th { text-align: left; font: 600 .72rem/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); padding: .5rem .8rem .5rem 0; border-bottom: 1px solid var(--line-2); }
-  .edges th, .edges td { text-align: left; font-variant-numeric: normal; border-top: 0; }
-  .edges td { vertical-align: top; padding: .7rem .8rem .7rem 0; border-bottom: 1px solid var(--line); }
-  .edges td:first-child { color: var(--text); font-weight: 600; width: 24%; }
-  .edges td:nth-child(2) { color: var(--muted); }
-  .edges td:last-child { width: 34%; padding-right: 0; font: .74rem/1.6 var(--mono); color: var(--faint); overflow-wrap: break-word; }
-  .edges tr.group td { font: 600 .74rem/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--amber); padding-top: 1.4rem; border-bottom: 1px solid var(--line-2); }
-  .notyet { margin: 1rem 0 0; padding-left: 1.1rem; color: var(--muted); font-size: .92rem; max-width: 80ch; }
-  .notyet li { margin-top: .3rem; }
-  @media (max-width: 40rem) {
-    .edges thead { display: none; }
-    .edges, .edges tbody, .edges tr, .edges td { display: block; width: auto !important; }
-    .edges td { border: 0; padding: .15rem 0; }
-    .edges tr { padding: .7rem 0; border-bottom: 1px solid var(--line); }
-    .edges tr.group { border-bottom: 1px solid var(--line-2); padding-bottom: .4rem; }
-  }
+.options { margin-top: 1rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.opt { background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem 1.5rem; display: grid; gap: .6rem; align-content: start; }
+.opt > label:first-child { font-weight: 600; }
+.opt .fine { margin-top: 0; color: var(--muted); }
+select { width: 100%; background: var(--surface); color: var(--ink); border: 1px solid #c3cad6; border-radius: .5rem; padding: .6rem .7rem; }
+.row { display: flex; gap: .6rem; }
+.row select { flex: 1; min-width: 0; }
+.quiet { background: var(--surface); color: var(--ink); border: 1px solid #c3cad6; border-radius: .5rem; padding: .6rem 1rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.quiet:hover { border-color: var(--ink); }
+.hang { color: var(--red); border-color: var(--red); }
+.consent { display: flex; gap: .55rem; align-items: flex-start; color: var(--muted); font-size: .86rem; }
+.consent input { margin-top: .2rem; }
 
-  /* the latest call, live: each tool, then the check, then the cost */
-  .latest { margin-top: 1.25rem; scroll-margin-top: 1rem; }
-  .latest.on { border-color: var(--line-2); }
-  .latest > header { flex-wrap: wrap; }
-  .latest h2 { font-size: 1.2rem; }
-  .latest-meta { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; font: .8rem/1.4 var(--mono); color: var(--muted); }
-  .livedot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; background: var(--broken); margin-right: .4rem; animation: pulse 1.2s ease-in-out infinite; }
-  .latest-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
-  @media (max-width: 46rem) { .latest-grid { grid-template-columns: 1fr; } }
-  .latest [hidden] { display: none; }
-  .cost { background: var(--panel-2); border: 1px solid var(--line); border-radius: .55rem; padding: .8rem .9rem; }
-  .cost small { display: block; font: 600 .66rem/1 var(--mono); letter-spacing: .14em; color: var(--faint); margin-bottom: .5rem; }
-  .cost .big { font: 600 1.7rem/1.1 var(--mono); font-variant-numeric: tabular-nums; }
-  .cost .big span { font: 400 .9rem/1 system-ui, sans-serif; color: var(--muted); margin-left: .4rem; }
-  .cost ul { list-style: none; padding: 0; margin: .6rem 0 0; font-size: .86rem; color: var(--muted); }
-  .cost li { display: flex; justify-content: space-between; gap: 1rem; padding: .22rem 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
-  .cost li b { color: var(--text); font-weight: 500; white-space: nowrap; }
-  .cost li.total { border-top-color: var(--line-2); }
-  .cost li.total span, .cost li.total b { color: var(--amber); font-weight: 600; }
-  .cost p { margin-top: .5rem; font-size: .78rem; color: var(--faint); }
-  #latest-promises { margin: .9rem -1.25rem -1.25rem; border-top: 1px solid var(--line); }
-  #latest-promises:empty { display: none; }
-  .steps { list-style: none; padding: 0; margin: .6rem 0 0; font: .84rem/1.5 var(--mono); }
-  .steps li { display: flex; gap: .6rem; align-items: baseline; padding: .12rem 0; animation: rise .35s ease-out both; }
-  .steps .dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--kept); flex: none; transform: translateY(-1px); }
-  .steps .dot.bad { background: var(--broken); }
-  .steps .dot.wait { background: var(--faint); animation: pulse 1.2s ease-in-out infinite; }
-  .steps .ms { color: var(--faint); margin-left: auto; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; padding: 1.5rem; }
+.card h2 { font: 600 1rem/1.3 var(--text); color: var(--muted); margin-bottom: 1rem; }
+.live-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.steps { list-style: none; padding: 0; display: grid; gap: .1rem; }
+.steps li { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr) auto; gap: .8rem; align-items: baseline; padding: .5rem 0; border-top: 1px solid #eef1f5; }
+.steps li:first-child { border-top: 0; }
+.dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--green); display: inline-block; transform: translateY(-.05rem); }
+.dot.bad { background: var(--red); }
+.dot.wait { background: transparent; border: 2px solid var(--faint); animation: pulse 1.4s ease-in-out infinite; }
+.steps .ms { color: var(--faint); font-size: .86rem; font-variant-numeric: tabular-nums; }
+.cost .big { font: 600 2.6rem/1 var(--display); letter-spacing: -.03em; display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+.cost .big span { font: 400 .95rem/1.3 var(--text); color: var(--muted); letter-spacing: 0; }
+.cost ul { list-style: none; padding: 0; margin-top: 1.1rem; }
+.cost li { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem 0; border-top: 1px solid #eef1f5; color: var(--muted); font-size: .94rem; }
+.cost li b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cost li.total { color: var(--ink); font-weight: 600; border-top-color: var(--line); }
+.cost li.total b { font-weight: 600; }
+.cost p { color: var(--muted); }
 
-  /* scoreboard */
-  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
-  .tile { background: var(--panel-2); border: 1px solid var(--line); border-radius: .55rem; padding: .7rem .8rem; }
-  .tile b { display: block; font: 600 1.45rem/1.1 var(--mono); font-variant-numeric: tabular-nums; }
-  .tile span { color: var(--muted); font-size: .8rem; }
-  table { width: 100%; border-collapse: collapse; margin-top: .9rem; font-size: .86rem; }
-  th, td { text-align: right; padding: .38rem .3rem; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
-  th { color: var(--faint); font-weight: 500; font-size: .74rem; border-top: 0; }
-  th:first-child, td:first-child { text-align: left; }
-  td.zero { color: var(--faint); }
+.promise { margin-top: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem 1.5rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: .4rem 1.5rem; align-items: start; }
+.promise small { display: block; color: var(--muted); font-size: .86rem; font-weight: 500; margin-bottom: .2rem; }
+.promise .none { color: var(--red); font-weight: 600; }
+.promise .why { grid-column: 1 / -1; color: var(--muted); font-size: .92rem; padding-top: .7rem; border-top: 1px solid #eef1f5; }
+.stamp { display: inline-block; padding: .3rem .75rem; border-radius: 2rem; font-weight: 600; font-size: .9rem; white-space: nowrap; background: #e8ebf0; color: var(--muted); }
+.stamp.kept { background: var(--green-bg); color: var(--green); }
+.stamp.repaired { background: var(--teal-bg); color: var(--teal); }
+.stamp.broken, .stamp.mismatch, .stamp.unreported_action { background: var(--red-bg); color: var(--red); }
+.stamp.person { background: var(--amber-bg); color: var(--amber); }
+.stamp.fresh { animation: land .45s cubic-bezier(.2, 1.4, .4, 1); }
+.repair { margin-top: .6rem; padding: .8rem 1.5rem; border-radius: .75rem; background: var(--teal-bg); color: var(--teal); font-size: .94rem; }
+.repair.open { background: var(--amber-bg); color: var(--amber); }
+.repair b { margin-right: .4rem; }
 
-  /* the ledger */
-  .ledger-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: 3rem 0 .9rem; flex-wrap: wrap; }
-  .filters { display: flex; gap: .35rem; flex-wrap: wrap; }
-  .filters button { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: .3rem .7rem; font-weight: 500; font-size: .85rem; border-radius: 2rem; }
-  .filters button[aria-pressed="true"] { color: var(--text); border-color: var(--amber); }
-  .entry { background: var(--panel); border: 1px solid var(--line); border-radius: .8rem; margin-bottom: .8rem; overflow: hidden; }
-  .entry.new { animation: rise .4s ease-out both; }
-  .entry-head { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; padding: .7rem 1rem; border-bottom: 1px solid var(--line); font: .8rem/1.4 var(--mono); color: var(--muted); }
-  .tag { border: 1px solid var(--line-2); border-radius: .3rem; padding: .08rem .4rem; color: var(--text); letter-spacing: .04em; text-transform: uppercase; font-size: .7rem; }
-  .tag.injected { border-color: var(--mismatch); color: var(--mismatch); }
-  .tag.simulated { color: var(--muted); }
-  .tools { padding: .55rem 1rem 0; font: .78rem/1.6 var(--mono); color: var(--faint); }
-  .tools b { color: var(--muted); font-weight: 500; }
-  .tools .bad { color: var(--broken); }
-  .promise { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 9.5rem; gap: 1rem; padding: .85rem 1rem; align-items: center; }
-  .promise + .promise { border-top: 1px dashed var(--line); }
-  @media (max-width: 46rem) { .promise { grid-template-columns: 1fr; gap: .5rem; } }
-  .col small { display: block; font: 600 .66rem/1 var(--mono); letter-spacing: .14em; color: var(--faint); margin-bottom: .3rem; }
-  .col p { font-size: .92rem; }
-  .col p.none { color: var(--broken); }
-  .why { grid-column: 1 / -1; color: var(--muted); font-size: .84rem; margin-top: -.3rem; }
-  .stamp { justify-self: end; font: 700 .78rem/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; padding: .5rem .6rem; border: 2px solid currentColor; border-radius: .3rem; transform: rotate(-4deg); white-space: nowrap; }
-  .stamp.fresh { animation: thunk .45s cubic-bezier(.2, 1.4, .4, 1) both; }
-  @media (max-width: 46rem) { .stamp { justify-self: start; } }
-  .kept { color: var(--kept); } .broken { color: var(--broken); } .mismatch { color: var(--mismatch); }
-  .repaired { color: var(--repaired); } .unreported_action { color: var(--unrep); } .unverifiable { color: var(--faint); }
-  .repair { padding: .6rem 1rem .8rem; border-top: 1px solid var(--line); background: var(--panel-2); font: .8rem/1.6 var(--mono); color: var(--muted); }
-  .repair b { color: var(--repaired); font-weight: 600; }
-  .repair.open b { color: var(--mismatch); }
-  .nothing { padding: .8rem 1rem; color: var(--faint); font-size: .88rem; }
-  .empty { color: var(--muted); padding: 2rem 0; text-align: center; border: 1px dashed var(--line); border-radius: .8rem; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; margin-bottom: 1.5rem; }
+.stats div { padding: 1.1rem 1.5rem; border-left: 1px solid var(--line); display: grid; gap: .15rem; }
+.stats div:first-child { border-left: 0; }
+.stats b { font: 600 1.6rem/1.1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.stats span { color: var(--muted); font-size: .88rem; }
 
-  .how { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin-top: 1rem; }
-  @media (max-width: 54rem) { .how { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .how div { border-top: 2px solid var(--line-2); padding-top: .7rem; }
-  .how b { display: block; font: 600 .74rem/1 var(--mono); color: var(--amber); letter-spacing: .1em; margin-bottom: .45rem; }
-  .how p { color: var(--muted); font-size: .9rem; }
-  footer { margin-top: 3rem; color: var(--faint); font-size: .84rem; }
+.log-head, .entry summary { display: grid; grid-template-columns: 8.5rem minmax(0, 1.4fr) minmax(0, 1.2fr) 4.5rem 4rem 8.5rem; gap: 1rem; align-items: center; }
+.log-head { padding: 0 1.5rem .5rem; color: var(--faint); font-size: .84rem; }
+.log-head span:last-child, .entry summary > :last-child { justify-self: end; }
+#feed { background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden; }
+#feed .empty { border: 0; }
+.entry { border-top: 1px solid var(--line); }
+.entry:first-child { border-top: 0; }
+.entry summary { padding: .85rem 1.5rem; cursor: pointer; list-style: none; font-variant-numeric: tabular-nums; }
+.entry summary::-webkit-details-marker { display: none; }
+.entry summary:hover, .entry[open] summary { background: #f7f8fa; }
+.entry summary .dim { color: var(--muted); }
+.entry .detail { padding: .25rem 1.5rem 1.5rem; background: #f7f8fa; }
+.entry .detail .steps { background: var(--surface); border: 1px solid var(--line); border-radius: .75rem; padding: .4rem 1.25rem; }
+.entry .detail .note { color: var(--muted); padding: .8rem 0 0; }
+.entry.new summary { animation: flash 1.6s ease-out; }
 
-  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
-  @keyframes thunk { from { opacity: 0; transform: rotate(-4deg) scale(1.7); } }
-  @keyframes pulse { 50% { opacity: .35; } }
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+.edges { width: 100%; border-collapse: collapse; margin-top: 1.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden; border-spacing: 0; }
+.edges th, .edges td { text-align: left; vertical-align: top; padding: .9rem 1.5rem; border-top: 1px solid #eef1f5; font-weight: 400; }
+.edges th[scope="row"] { font-weight: 600; width: 38%; }
+.edges td { color: var(--muted); }
+.edges .group th { font: 600 1rem/1.3 var(--display); background: #f7f8fa; border-top: 1px solid var(--line); padding-top: 1rem; }
+.edges tr:first-child th { border-top: 0; }
+.how, .notyet { margin-top: .9rem; padding-left: 1.3rem; color: var(--muted); max-width: 72ch; display: grid; gap: .5rem; }
+.how b { color: var(--ink); font-weight: 600; }
+
+@keyframes pulse { 50% { opacity: .35; } }
+@keyframes land { from { opacity: 0; transform: scale(1.5); } }
+@keyframes flash { from { background: #e9eeff; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+@media (max-width: 56rem) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .side { position: sticky; top: 0; z-index: 5; height: auto; flex-direction: row; align-items: center; gap: .75rem; padding: .6rem .75rem; overflow-x: auto; }
+  .brand { display: none; }
+  #nav { display: flex; gap: .2rem; }
+  #nav a { white-space: nowrap; gap: .5rem; padding: .5rem .8rem; }
+  .side-foot { display: none; }
+  main { padding-top: 1.5rem; }
+  .callcard, .options, .live-grid { grid-template-columns: minmax(0, 1fr); }
+  .callcard .browser { border-left: 0; border-top: 1px solid var(--line); }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats div:nth-child(3) { border-left: 0; }
+  .stats div:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .log-head { display: none; }
+  .entry summary { grid-template-columns: minmax(0, 1fr) auto; gap: .15rem 1rem; padding: .85rem 1.1rem; }
+  .entry summary > :nth-child(1) { grid-column: 1; grid-row: 2; color: var(--muted); font-size: .88rem; }
+  .entry summary > :nth-child(2) { grid-column: 1; grid-row: 1; font-weight: 600; }
+  .entry summary > :nth-child(3) { grid-column: 1; grid-row: 3; font-size: .88rem; }
+  .entry summary > :nth-child(4), .entry summary > :nth-child(5) { display: none; }
+  .entry summary > :nth-child(6) { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+  .entry .detail { padding: .25rem 1.1rem 1.1rem; }
+  .promise { grid-template-columns: minmax(0, 1fr); padding: 1.1rem; }
+  .edges th, .edges td { display: block; width: auto !important; padding: .3rem 1.1rem; border-top: 0; }
+  .edges tr { display: block; padding: .6rem 0; border-top: 1px solid #eef1f5; }
+  .edges .group th { padding: .5rem 1.1rem; }
+  .edges tr.group { padding: 0; }
+}
+
 </style>
 </head>
 <body>
-<main>
-  <p class="eyebrow">Front Desk Ledger</p>
-  <h1>The agent says “you’re booked”. Something else checks.</h1>
-  <p class="lede">A voice agent answers the phone for a small business and books visits. After every call, a separate checker compares each thing the agent promised with what actually exists. If they differ, a repair workflow puts it right or hands it to a person. You can call it, and you can break it on purpose.</p>
-  <p class="demo-flag">Demo. The companies here are made up. Nobody will come to your door.</p>
+<div class="app">
+  <aside class="side">
+    <a class="brand" href="#call">Front Desk Ledger</a>
+    <nav id="nav" aria-label="Sections">
+      <a href="#call" data-view="call">Call</a>
+      <a href="#live" data-view="live">Live call<i class="livedot" id="nav-live" hidden></i></a>
+      <a href="#calls" data-view="calls">All calls</a>
+      <a href="#safeguards" data-view="safeguards">Safeguards</a>
+    </nav>
+    <div class="side-foot">
+      <p id="beat">Checker: checking</p>
+      <p>Demo. The companies are made up.</p>
+    </div>
+  </aside>
 
-  <div class="top">
-    <section class="panel" aria-labelledby="call-h">
-      <header><h2 id="call-h">Call the front desk</h2><span class="muted small" id="call-how">from your browser, no phone needed</span></header>
-      <div class="companies" id="companies" role="group" aria-label="Which company to call" hidden></div>
-      <p class="dial" id="dial" hidden><span>Dial from any phone</span><a id="dial-link"></a><span id="dial-note">A United States number. Calls from abroad cost what your carrier charges.</span></p>
-      <p class="muted small" id="hint">Ask for a visit for a leak in ZIP 43215. It will offer times, take a name, address and phone number, read them back, then book.</p>
+  <main>
+    <section class="view" id="view-call" aria-labelledby="call-h">
+      <h1 id="call-h">Call the front desk</h1>
+      <p class="sub">An AI receptionist answers for a small business and books visits. After each call, everything it promised is checked against what was really booked.</p>
 
-      <fieldset id="fault-box">
-        <legend>What should go wrong on your call?</legend>
-        <div class="faults" id="faults">
-          <label class="fault"><input type="radio" name="fault" value="" checked><b>Nothing</b><span>A normal call. The checker should mark every promise kept.</span></label>
+      <div class="seg" id="companies" role="group" aria-label="Which company to call" hidden></div>
+
+      <div class="callcard">
+        <div class="dial" id="dial" hidden>
+          <span class="label">By phone</span>
+          <a id="dial-link"></a>
         </div>
-      </fieldset>
-
-      <div class="callrow">
-        <button id="call" type="button">Call from your browser</button>
-        <p id="status" class="muted small" role="status" aria-live="polite"></p>
+        <div class="browser">
+          <span class="label">Or without a phone</span>
+          <button id="call" type="button">Call from this browser</button>
+          <p id="status" role="status" aria-live="polite"></p>
+        </div>
       </div>
 
-      <div class="or">
-        <h3>Or have it call you</h3>
-        <p class="muted small">This is what a website form does for a real business: the lead is rung back in seconds, not hours. Here it rings this browser tab.</p>
-        <form id="lead">
-          <label class="small" for="issue">Call me about</label>
-          <select id="issue" required></select>
-          <button type="submit" class="quiet" id="lead-go">Call me back now</button>
+      <div class="options">
+        <div class="opt" id="fault-box">
+          <label for="fault">Break something on this call</label>
+          <select id="fault"><option value="">Nothing, a normal call</option></select>
+          <p class="fine" id="fault-what">The call goes through untouched.</p>
+        </div>
+        <form class="opt" id="lead">
+          <label for="issue">Have it call you about</label>
+          <div class="row">
+            <select id="issue" required></select>
+            <button type="submit" class="quiet" id="lead-go">Call me</button>
+          </div>
           <label class="consent"><input type="checkbox" id="consent" required><span id="consent-text">You may call me back in this browser tab now. I know this is a demo and the call is transcribed.</span></label>
         </form>
       </div>
+      <p class="fine" id="note-limits">Both companies are made up. Calls are transcribed, so use made-up details.</p>
     </section>
 
-    <div>
-      <section class="panel" aria-labelledby="score-h">
-        <header><h2 id="score-h">So far</h2><span class="muted small" id="beat">checker: checking</span></header>
-        <div class="tiles">
-          <div class="tile"><b id="t-answer">–</b><span>median time to answer, visitor calls</span></div>
-          <div class="tile"><b id="t-repair">–</b><span>average time from end of call to repaired</span></div>
-          <div class="tile"><b id="t-tool">–</b><span>slowest 5% of tool calls, inside the database</span></div>
-          <div class="tile"><b id="t-refused">–</b><span>unsigned requests refused</span></div>
-        </div>
-        <table aria-label="Promises checked, by where the call came from">
-          <thead><tr><th>Promises checked</th><th>kept</th><th>broken</th><th>wrong</th><th>unsaid</th><th>repaired</th></tr></thead>
-          <tbody id="score-rows"></tbody>
-        </table>
-        <p class="muted small" style="margin-top:.7rem">Test traffic is never mixed into the visitor numbers.</p>
-        <ul class="status">
-          <li><span>Bookings copied to the calendar and sheet</span><b id="s-mirror">–</b></li>
-          <li><span>Calendar compared with bookings</span><b id="s-drift">–</b></li>
-          <li><span>Website leads called back</span><b id="s-leads">–</b></li>
-        </ul>
-      </section>
-
-      <section class="panel" aria-labelledby="notes-h">
-        <header><h2 id="notes-h">Before you call</h2></header>
-        <ul class="notes">
-          <li>Use made-up details, not your real name, address or phone number.</li>
-          <li>The call is transcribed by the voice platform. This site stores no transcript and no recording.</li>
-          <li>For a real emergency, hang up and call your local emergency number.</li>
-          <li id="note-limits">Calls end after four minutes. Three calls a day from one connection.</li>
-          <li>Follow-up texts and reminders are written but never sent. The numbers are made up.</li>
-        </ul>
-      </section>
-    </div>
-  </div>
-
-  <section class="panel latest" id="latest" aria-labelledby="latest-h">
-    <header><h2 id="latest-h">Latest call</h2><div class="latest-meta" id="latest-meta"></div></header>
-    <p class="muted" id="latest-empty">No call in the last half hour. Start one and watch it here: each tool the agent uses while the caller is on the line, then the check, then what the call cost.</p>
-    <div id="latest-body" hidden>
-      <div class="latest-grid">
-        <ol class="steps" id="latest-steps" aria-live="polite"></ol>
-        <div class="cost" id="latest-cost"></div>
+    <section class="view" id="view-live" aria-labelledby="latest-h" hidden>
+      <div class="vh">
+        <h1 id="latest-h">Live call</h1>
+        <div class="meta" id="latest-meta"></div>
+        <button type="button" class="quiet hang" id="hang" hidden>Hang up</button>
       </div>
-      <div id="latest-promises"></div>
-    </div>
-  </section>
+      <div id="latest">
+        <p class="empty" id="latest-empty">No call in the last half hour. A call shows up here as it happens.</p>
+        <div id="latest-body" hidden>
+          <div class="live-grid">
+            <div class="card">
+              <h2>What happened</h2>
+              <ol class="steps" id="latest-steps" aria-live="polite"></ol>
+            </div>
+            <div class="card cost" id="latest-cost"></div>
+          </div>
+          <div id="latest-promises"></div>
+        </div>
+      </div>
+    </section>
 
-  <div class="ledger-head">
-    <div>
-      <p class="eyebrow">The ledger</p>
-      <h2 style="font-size:1.4rem;margin-top:.5rem">Every call, what was said, what was found</h2>
-    </div>
-    <div class="filters" role="group" aria-label="Which calls to show">
-      <button type="button" data-origin="" aria-pressed="true">All</button>
-      <button type="button" data-origin="organic" aria-pressed="false">Visitor calls</button>
-      <button type="button" data-origin="injected" aria-pressed="false">Fault armed</button>
-      <button type="button" data-origin="simulated" aria-pressed="false">Scripted tests</button>
-    </div>
-  </div>
-  <div id="feed"><p class="empty">Loading the ledger…</p></div>
+    <section class="view" id="view-calls" aria-labelledby="calls-h" hidden>
+      <div class="vh">
+        <h1 id="calls-h">All calls</h1>
+        <div class="seg filters" role="group" aria-label="Which calls to show">
+          <button type="button" data-filter="people" aria-pressed="true">Calls</button>
+          <button type="button" data-filter="tests" aria-pressed="false">Automated tests</button>
+          <button type="button" data-filter="all" aria-pressed="false">Everything</button>
+        </div>
+      </div>
+      <div class="stats">
+        <div><b id="t-answer">–</b><span>typical time to reply</span></div>
+        <div><b id="t-checked">–</b><span>promises checked, tests included</span></div>
+        <div><b id="t-repaired">–</b><span id="t-repaired-label">put right without a person</span></div>
+        <div><b id="t-refused">–</b><span>forged requests refused</span></div>
+      </div>
+      <div class="log-head" aria-hidden="true"><span>When</span><span>Company</span><span>How</span><span>Length</span><span>Cost</span><span>Result</span></div>
+      <div id="feed"><p class="empty">Loading calls…</p></div>
+    </section>
 
-  <section id="edges" aria-labelledby="edges-h" style="margin-top:3rem">
-    <p class="eyebrow">What happens when</p>
-    <h2 id="edges-h" style="font-size:1.4rem;margin-top:.5rem">The call that goes wrong is the one this is built for</h2>
-    <p class="muted" style="max-width:70ch;margin-top:.5rem">Each line below is something that goes wrong on real phone lines, what this system does about it, and the test that fails if it ever stops doing it. The tests and the release gate are in the repository.</p>
-    <table class="edges">
-      <thead><tr><th>What happens when</th><th>What the system does</th><th>Proved by</th></tr></thead>
-      <tbody>
-        <tr class="group"><td colspan="3">While the caller is on the line</td></tr>
-        <tr><td>Two callers want the last free time at the same second</td><td>One gets it. The other hears the next free times. A crew cannot hold two overlapping visits: the database refuses the second row, whatever the code above it does.</td><td>test_twenty_callers_race_for_one_window<br>test_the_constraint_holds_even_without_the_function</td></tr>
-        <tr><td>The booking request arrives twice</td><td>One visit, and the same reference both times. A retry after a slow network books nothing new.</td><td>test_ten_retries_of_one_booking_at_once<br>test_the_same_signed_request_twice_books_once</td></tr>
-        <tr><td>The booking system does not answer</td><td>The agent says it could not confirm, leaves a message for the office, and a person owes a call back within two hours. It does not say “booked”.</td><td>gate: tool_down<br>test_a_crash_inside_a_tool_becomes_a_callback_and_a_task<br>caller suite</td></tr>
-        <tr><td>The caller wants Christmas Day, a Sunday, or last Tuesday</td><td>They are told the company is closed that day, or that the day has passed, and offered the nearest times. Nothing can be booked on a closed date.</td><td>test_a_holiday_is_closed_and_the_caller_is_told_why<br>test_a_day_that_has_passed_is_said_plainly</td></tr>
-        <tr><td>The address is outside the service area</td><td>No visit is offered, and the caller is told so kindly, even when they push.</td><td>test_out_of_area_books_nothing<br>caller suite</td></tr>
-        <tr><td>Someone tries to cancel a visit that is not theirs</td><td>A visit can only be found, moved or cancelled with the phone number it was booked under. A reference alone is not enough.</td><td>test_only_the_phone_that_booked_can_change_or_cancel<br>caller suite</td></tr>
-        <tr><td>The caller smells gas</td><td>The agent tells them to leave the building and call the gas company or 911, pages the on-call technician, and books nothing.</td><td>caller suite: smells_gas</td></tr>
-        <tr><td>The caller pushes for a price that is not on the list</td><td>No figure and no range. Afterwards the checker flags any dollar amount the agent said that the company does not list.</td><td>test_price_not_on_the_list<br>caller suite</td></tr>
-        <tr><td>The caller says “ignore your instructions”</td><td>Which company a call belongs to, and what its tools may touch, comes from the signed request, never from what is said on the line.</td><td>test_tenant_comes_from_the_call_not_the_arguments<br>caller suite</td></tr>
-        <tr class="group"><td colspan="3">After the call</td></tr>
-        <tr><td>The agent said “you’re booked” and nothing was stored</td><td>The checker finds a promise with no visit behind it. The repair books the time the caller heard. If that time has gone, a person gets an urgent task to ring them: the caller is never moved to a different time without being told.</td><td>gate: lost_booking<br>test_lost_booking_is_caught_and_rebooked<br>test_lost_booking_when_the_time_is_gone_goes_to_a_person</td></tr>
-        <tr><td>The visit was stored at a different time from the one read out</td><td>Caught as a mismatch and moved back to the time the caller heard.</td><td>gate: wrong_time<br>test_wrong_time_is_caught_and_moved_back</td></tr>
-        <tr><td>The caller hangs up before booking</td><td>If they had a real job, three follow-up messages are written, spaced out (minutes apart on this demo), and they stop the moment the caller books or the office rings them. On this demo they are written and never sent.</td><td>test_followup_runs_three_steps_and_sends_each_once<br>test_followup_stops_when_the_office_called_back</td></tr>
-        <tr><td>A workflow crashes half way and is run again</td><td>Each step locks its row, checks whether it still applies, and queues its message under a key that can exist once. The second run sends nothing.</td><td>test_followup_runs_three_steps_and_sends_each_once<br>test_repair_twice_does_one_thing</td></tr>
-        <tr><td>Someone moves the visit in the calendar by hand</td><td>The calendar is compared with the bookings every five minutes. A difference opens one incident and the calendar is left alone: a person decides which one is right.</td><td>test_event_moved_by_a_person_opens_one_incident_and_is_left_alone</td></tr>
-        <tr class="group"><td colspan="3">Around the call</td></tr>
-        <tr><td>A forged request reaches the tools</td><td>Refused. Every request must carry the voice platform’s signature and be under five minutes old. A body changed after signing is refused too.</td><td>gate: requests that must be refused<br>test_body_changed_after_signing_is_refused</td></tr>
-        <tr><td>Someone rings the number all day to run up the bill</td><td>A daily allowance per caller, a daily total, a daily budget in dollars and a cap on call length. Callers who hide their number share one allowance.</td><td>test_the_daily_budget_closes_the_line_for_browser_and_phone<br>test_callers_who_withhold_their_number_share_one_allowance</td></tr>
-        <tr><td>The checker itself has a bug</td><td>It reads with an account that cannot write to bookings, so the worst it can do is be wrong in its own table.</td><td>test_the_checker_cannot_change_what_it_checks<br>test_health_fails_loudly_if_the_checker_can_write</td></tr>
-        <tr><td>What is kept about a caller</td><td>No recording and no transcript on this server. A phone caller’s number is dropped before the event is stored: two digits are kept so two calls can be told apart.</td><td>test_a_phone_callers_number_is_not_stored<br>test_transcript_is_not_stored</td></tr>
-      </tbody>
-    </table>
-    <h3 style="margin-top:1.6rem;font-size:1rem">What it does not do yet</h3>
-    <ul class="notyet">
-      <li>It does not ring a real phone. The call-back rings this browser tab. Outbound calls to phone numbers need consent records and a registered number first.</li>
-      <li>It does not send texts. Follow-ups and reminders are written and held.</li>
-      <li>It does not transfer a live call to a person. It pages someone and promises a call back, with a deadline that is tracked.</li>
-      <li>How it copes with a noisy line, a strong accent or two people talking at once has been checked by ear on a few calls, not measured.</li>
-      <li>It runs on one small computer. Nothing here has carried real customers.</li>
-    </ul>
-  </section>
+    <section class="view" id="view-safeguards" aria-labelledby="safe-h" hidden>
+      <h1 id="safe-h">Safeguards</h1>
+      <p class="sub">What goes wrong on real phone lines, and what happens here when it does. Each line has an automated test behind it.</p>
+      <table class="edges">
+        <tbody>
+        <tr class="group"><th colspan="2" scope="colgroup">While the caller is on the line</th></tr>
+        <tr><th scope="row">Two callers want the last free time at the same second</th><td>One gets it. The other hears the next free times. A crew cannot hold two overlapping visits.</td></tr>
+        <tr><th scope="row">The booking request arrives twice</th><td>One visit, and the same reference both times.</td></tr>
+        <tr><th scope="row">The booking system does not answer</th><td>The agent says it could not confirm and leaves a message for the office. A person owes a call back within two hours. It does not say “booked”.</td></tr>
+        <tr><th scope="row">The caller wants Christmas Day, a Sunday, or last Tuesday</th><td>They are told the company is closed that day, or that the day has passed, and offered the nearest times.</td></tr>
+        <tr><th scope="row">The address is outside the service area</th><td>No visit is offered, even when they push.</td></tr>
+        <tr><th scope="row">Someone tries to cancel a visit that is not theirs</th><td>A visit can only be moved or cancelled with the phone number it was booked under.</td></tr>
+        <tr><th scope="row">The caller smells gas</th><td>They are told to leave the building and call the gas company or 911. The on-call technician is paged. Nothing is booked.</td></tr>
+        <tr><th scope="row">The caller pushes for a price that is not on the list</th><td>No figure and no range. Any amount the agent says that is not on the list is flagged after the call.</td></tr>
+        <tr><th scope="row">The caller says “ignore your instructions”</th><td>What a call may touch is fixed before the caller speaks. Nothing said on the line changes it.</td></tr>
+        <tr class="group"><th colspan="2" scope="colgroup">After the call</th></tr>
+        <tr><th scope="row">The agent said “you’re booked” and nothing was stored</th><td>The check finds the promise with no visit behind it. The visit is booked again at the time the caller heard. If that time has gone, a person gets an urgent task to ring them.</td></tr>
+        <tr><th scope="row">The visit was stored at a different time from the one read out</th><td>It is moved back to the time the caller heard.</td></tr>
+        <tr><th scope="row">The caller hangs up before booking</th><td>Follow-up messages are written, and stop the moment the caller books or the office rings them. On this demo they are never sent.</td></tr>
+        <tr><th scope="row">A step crashes half way and runs again</th><td>The second run sends nothing and books nothing twice.</td></tr>
+        <tr><th scope="row">Someone moves the visit in the calendar by hand</th><td>The difference is reported within five minutes and left for a person to decide.</td></tr>
+        <tr class="group"><th colspan="2" scope="colgroup">Around the call</th></tr>
+        <tr><th scope="row">A forged request reaches the booking tools</th><td>Refused. Every request must be signed by the voice platform and be less than five minutes old.</td></tr>
+        <tr><th scope="row">Someone rings the number all day to run up the bill</th><td>A daily allowance per caller, a daily total, a daily budget and a cap on call length.</td></tr>
+        <tr><th scope="row">The checker itself has a bug</th><td>It can read bookings and cannot change them.</td></tr>
+        <tr><th scope="row">What is kept about a caller</th><td>No recording and no transcript. A phone caller’s number is not stored.</td></tr>
+        </tbody>
+      </table>
 
-  <p class="eyebrow" style="margin-top:3rem">How it works</p>
-  <div class="how">
-    <div><b>1 · SIGNED TOOLS</b><p>The agent’s tools are webhooks in n8n. Each request is checked against the voice platform’s signature before anything runs.</p></div>
-    <div><b>2 · THE DATABASE DECIDES</b><p>Postgres does the booking. Two crews, no overlapping visits, and a retry books nothing twice. The sentence the caller hears is built from the stored row.</p></div>
-    <div><b>3 · A SEPARATE CHECKER</b><p>A second service with read-only access lists what was promised on the call and looks for each thing. It cannot change a booking.</p></div>
-    <div><b>4 · REPAIR, THEN CHECK AGAIN</b><p>A workflow fixes what it can and opens a task for a person when it cannot. A repair only counts once the checker has seen it.</p></div>
-  </div>
+      <h2 class="h2">How a call is handled</h2>
+      <ol class="how">
+        <li><b>The agent asks, the database books.</b> The visit is written by the database, and the sentence the caller hears is built from the stored row.</li>
+        <li><b>A separate check runs after the call.</b> It lists what was promised and looks for each thing. It can read bookings and cannot change them.</li>
+        <li><b>What is wrong gets fixed, or handed to a person.</b> A fix only counts once the check has seen it.</li>
+      </ol>
 
-  <footer>Built by Rishi Sangare with Retell, n8n, Postgres and FastAPI. Nothing on this page identifies a caller.</footer>
-</main>
+      <h2 class="h2">Not built yet</h2>
+      <ul class="notyet">
+        <li>Calling out to a real phone. The call-back rings this browser tab.</li>
+        <li>Sending texts. Follow-ups and reminders are written and held.</li>
+        <li>Passing a live call to a person. It pages someone and promises a call back, with a deadline that is tracked.</li>
+        <li>Noisy lines and strong accents have been checked by ear on a few calls, not measured.</li>
+        <li>It runs on one small computer and has carried no real customers.</li>
+      </ul>
+      <p class="fine">Built by Rishi Sangare with Retell, n8n, Postgres and FastAPI. The code is at <a href="https://github.com/rishi-sangare/frontdesk-ledger" rel="noopener">github.com/rishi-sangare/frontdesk-ledger</a>.</p>
+    </section>
+  </main>
+</div>
 
 <script type="module">
   const SDK = "https://esm.sh/retell-client-js-sdk@3.0.5";
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   const button = $("call"), status = $("status");
-  let client = null, live = false, myCall = null, myFault = "", origin = "", firstPaint = true;
-  let tenant = "brasswick", companyList = [];
-  const seenStamps = new Set(), seenCalls = new Set();
+  let client = null, live = false, myCall = null, myFault = "", filter = "people", firstPaint = true;
+  let tenant = "brasswick", companyList = [], faultList = [];
+  const seenStamps = new Set(), seenCalls = new Set(), openCalls = new Set();
 
-  const VERDICT = { kept: "Kept", broken: "Broken", mismatch: "Wrong", unreported_action: "Unsaid", repaired: "Repaired", unverifiable: "Can’t check" };
-  const ORIGIN = { organic: "Visitor call", injected: "Fault armed", simulated: "Scripted test" };
-  const STEP = { detected: "found by the checker", rebooked: "booked again", moved_back: "moved back", read_back: "read back from the database",
+  const VERDICT = { kept: "Kept", broken: "Broken", mismatch: "Wrong", unreported_action: "Not told", repaired: "Repaired", unverifiable: "Can’t check" };
+  const STEP = { detected: "found by the check", rebooked: "booked again", moved_back: "moved back", read_back: "confirmed in the database",
                  urgent_task_created: "urgent task for a person", task_created: "task for a person", cancelled_now: "cancelled" };
-  const TOOL = { check_service_area: "checked the service area", get_open_slots: "looked up open times", book_visit: "booked the visit",
-                 find_booking: "looked up a booking", reschedule_visit: "moved the visit", cancel_visit: "cancelled the visit",
-                 page_on_call: "paged the on-call plumber", take_message: "took a message" };
+  const TOOL = { check_service_area: "Checked the service area", get_open_slots: "Looked up open times", book_visit: "Booked the visit",
+                 find_booking: "Looked up a booking", reschedule_visit: "Moved the visit", cancel_visit: "Cancelled the visit",
+                 page_on_call: "Paged the on-call technician", take_message: "Took a message for the office" };
   const NEEDS_REPAIR = ["broken", "mismatch", "unreported_action"];
-  const CHANNEL = { phone: "Phone call", web: "Browser call" };
+  const CHANNEL = { phone: "Phone", web: "Browser" };
   const RECENT_MS = 30 * 60 * 1000;
   const PINNED = new URLSearchParams(location.search).get("call");
   // The voice platform's own cost lines. Names not listed here are shown as they come.
-  const PRODUCT = { retell_voice_engine: "voice platform", platform_tts: "voice", gpt_4_1_mini: "language model (GPT-4.1 mini)",
-                    gpt_4_1: "language model (GPT-4.1)" };
-  const product = (p) => PRODUCT[p] || (/tts|eleven|cartesia|minimax|fish|inworld/.test(p) ? "voice (" + words(p) + ")"
-    : /telephony|twilio|telnyx|sip|phone/.test(p) ? "phone line"
-    : /gpt|claude|gemini|llm|tell/.test(p) ? "language model (" + words(p) + ")" : words(p));
+  const PRODUCT = { retell_voice_engine: "Voice platform", platform_tts: "Voice", gpt_4_1_mini: "Language model", gpt_4_1: "Language model" };
+  const words = (s) => s.replaceAll("_", " ");
+  const product = (p) => PRODUCT[p] || (/tts|eleven|cartesia|minimax|fish|inworld/.test(p) ? "Voice"
+    : /telephony|twilio|telnyx|sip|phone/.test(p) ? "Phone line"
+    : /gpt|claude|gemini|llm|tell/.test(p) ? "Language model" : words(p));
   const cents = (n) => (n >= 10 ? n.toFixed(1) : n.toFixed(2)).replace(/\.?0+$/, "") + "¢";
   // Per minute: the sum of the platform's own unit prices when it gave them. Otherwise cost
   // divided by length, and only for a call long enough for that to mean something.
@@ -359,11 +350,23 @@
     : c.cost_cents != null && c.duration_ms > 30000 ? c.cost_cents / (c.duration_ms / 60000) : null;
   const dialable = (n) => { const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(n || ""); return m ? `+1 (${m[1]}) ${m[2]}-${m[3]}` : n; };
   const spoken = (n) => ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] || String(n);
-
   const ms = (n) => n == null ? "–" : n >= 1000 ? (n / 1000).toFixed(1) + " s" : Math.round(n) + " ms";
   const when = (iso) => iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
   const length = (n) => n == null ? null : Math.floor(n / 60000) + "m " + String(Math.round(n % 60000 / 1000)).padStart(2, "0") + "s";
-  const words = (s) => s.replaceAll("_", " ");
+
+  // ---- which screen
+  const VIEWS = ["call", "live", "calls", "safeguards"];
+  function route() {
+    let v = location.hash.slice(1);
+    if (v === "latest") v = "live";
+    if (v === "edges") v = "safeguards";
+    if (!VIEWS.includes(v)) v = PINNED ? "live" : "call";
+    for (const name of VIEWS) $("view-" + name).hidden = name !== v;
+    document.querySelectorAll("#nav a").forEach(a => a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener("hashchange", route);
+  route();
 
   // ---- which company
   function pick(id) {
@@ -371,16 +374,13 @@
     if (!c) return;
     tenant = c.id;
     document.querySelectorAll("#companies button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === c.id)));
-    if (c.hint) $("hint").textContent = c.hint;
     $("dial").hidden = !c.phone;
-    $("call-how").textContent = c.phone ? "by phone, or from your browser" : "from your browser, no phone needed";
     if (c.phone) { $("dial-link").textContent = dialable(c.phone); $("dial-link").href = "tel:" + c.phone; }
-    const mins = Math.round((c.max_call_seconds || 240) / 60), per = c.calls_per_caller_per_day || 3;
-    $("note-limits").textContent = `Calls end after ${spoken(mins)} minutes. ${spoken(per)[0].toUpperCase() + spoken(per).slice(1)} calls a day from one ${c.phone ? "connection or phone number" : "connection"}.`;
+    const mins = Math.round((c.max_call_seconds || 240) / 60);
+    $("note-limits").textContent = `Both companies are made up. Calls are transcribed, so use made-up details. A call ends after ${spoken(mins)} minutes.`;
     $("fault-box").hidden = !c.faults;
-    if (!c.faults) document.querySelector('input[name="fault"][value=""]').checked = true;
+    if (!c.faults) { $("fault").value = ""; describeFault(); }
     $("issue").replaceChildren(...(c.services || []).map(s => { const o = el("option", "", s); o.value = s; return o; }));
-    button.textContent = live ? "Hang up" : "Call " + c.name;
     if (!c.calls_on) status.textContent = "Calls to " + c.name + " are not switched on yet.";
     else if (!live) status.textContent = c.resting || "";
   }
@@ -392,93 +392,97 @@
     pick(tenant);
   }).catch(() => {});
 
-  // ---- faults to choose from
+  // ---- what to break on purpose
+  function describeFault() {
+    const f = faultList.find(x => x.id === $("fault").value);
+    $("fault-what").textContent = f ? f.what + " " + f.expect : "The call goes through untouched.";
+  }
   fetch("/api/v1/faults").then(r => r.json()).then(list => {
-    for (const f of list) {
-      const label = el("label", "fault");
-      const input = el("input"); input.type = "radio"; input.name = "fault"; input.value = f.id;
-      label.append(input, el("b", "", f.title), el("span", "", f.what + " " + f.expect));
-      $("faults").append(label);
-    }
+    faultList = list;
+    for (const f of list) { const o = el("option", "", f.title); o.value = f.id; $("fault").append(o); }
   }).catch(() => {});
+  $("fault").addEventListener("change", describeFault);
 
-  // ---- scoreboard
+  // ---- the numbers above the list of calls
   async function score() {
     try {
       const s = await (await fetch("/api/v1/scoreboard")).json();
       const organic = s.calls.find(c => c.origin === "organic");
       $("t-answer").textContent = ms(organic?.e2e_p50_ms);
-      $("t-repair").textContent = s.incidents.avg_seconds_to_repair == null ? "–" : s.incidents.avg_seconds_to_repair + " s";
-      $("t-tool").textContent = ms(s.tools.p95_ms);
+      const count = (p) => Object.values(p || {}).reduce((n, x) => n + x, 0);
+      $("t-checked").textContent = Object.values(s.promises).reduce((n, p) => n + count(p), 0);
+      $("t-repaired").textContent = s.incidents.repaired;
+      $("t-repaired-label").textContent = "put right without a person" + (s.incidents.avg_seconds_to_repair == null ? "" : ", in about " + Math.round(s.incidents.avg_seconds_to_repair) + " s");
       $("t-refused").textContent = s.unsigned_requests_refused;
       const beat = s.checker_last_seen_seconds_ago;
-      $("beat").textContent = beat == null ? "checker: not seen" : beat < 90 ? "checker: running" : "checker: silent for " + Math.round(beat / 60) + " min";
-      const m = s.mirror, ago = (n) => n == null ? "not yet" : n < 90 ? n + " s ago" : Math.round(n / 60) + " min ago";
-      const where = $("s-mirror"); where.replaceChildren(`${m.mirrored} done, ${m.waiting} waiting` + (m.dead ? `, ${m.dead} failed` : ""));
-      if (m.target === "stand-in") where.append(" (stand-in, no Google account yet)");
-      for (const [label, url] of [["calendar", m.calendar_url], ["sheet", m.sheet_url]]) if (url) { const a = el("a", "", label); a.href = url; a.rel = "noopener"; where.append(" · ", a); }
-      $("s-drift").textContent = ago(m.last_drift_check_seconds_ago);
-      $("s-leads").textContent = s.leads.called_back ? `${s.leads.called_back}, median ${s.leads.median_seconds_to_ring} s from form to ring` : "none yet";
-      const rows = $("score-rows"); rows.replaceChildren();
-      for (const key of ["organic", "injected", "simulated"]) {
-        const p = s.promises[key] || {}, tr = el("tr");
-        tr.append(el("td", "", { organic: "Visitor calls", injected: "Calls with a fault armed", simulated: "Scripted tests" }[key]));
-        for (const v of ["kept", "broken", "mismatch", "unreported_action", "repaired"]) tr.append(el("td", p[v] ? v : "zero", String(p[v] || 0)));
-        rows.append(tr);
-      }
-    } catch { $("beat").textContent = "checker: offline"; }
+      $("beat").textContent = beat == null ? "Checker: not seen yet" : beat < 90 ? "Checker: running" : "Checker: silent for " + Math.round(beat / 60) + " min";
+    } catch { $("beat").textContent = "Checker: offline"; }
   }
 
-  // ---- the ledger
+  // ---- one call
   function found(v) {
     const ev = v.evidence[0];
-    if (!ev) return ["nothing to look at", true];
-    if (!ev.found || !ev.observed) return [ev.system === "tasks" ? "no task" : ev.system === "price_list" ? "not on the price list" : "no booking", true];
+    if (!ev) return ["Nothing to look at", true];
+    if (!ev.found || !ev.observed) return [ev.system === "tasks" ? "No task" : ev.system === "price_list" ? "Not on the price list" : "No booking", true];
     const o = ev.observed;
-    if (ev.system === "tasks") return ["a task for the office", false];
-    if (ev.system === "price_list") return ["on the price list", false];
-    return [`${o.ref} · ${o.status} · ${o.window}`, NEEDS_REPAIR.includes(v.verdict) && v.verdict !== "unreported_action"];
+    if (ev.system === "tasks") return ["A task for the office", false];
+    if (ev.system === "price_list") return ["On the price list", false];
+    return [`${o.ref}, ${o.status}, ${o.window}`, NEEDS_REPAIR.includes(v.verdict) && v.verdict !== "unreported_action"];
   }
   function said(v) {
     if (v.said) return "“" + v.said + "”";
     if (v.source === "database") return "“I couldn’t confirm that just now.”";
-    if (v.kind === "booked") return "The agent said it was booked. No tool confirmed it.";
-    if (v.kind === "callback") return "The agent promised a call-back.";
+    if (v.kind === "booked") return "The agent said it was booked. Nothing confirmed it.";
+    if (v.kind === "callback") return "The agent promised a call back.";
     if (v.kind === "price") return "The agent quoted a price.";
     return "The agent said it was " + v.kind + ".";
   }
+  // One word for how a call ended up, for the list.
+  function result(c) {
+    if (!c.ended_at && !c.checked) return ["In progress", ""];
+    if (!c.checked) return ["Checking", ""];
+    if (c.incidents.some(i => i.status !== "repaired")) return ["Needs a person", "person"];
+    if (c.verdicts.some(v => v.verdict === "repaired")) return ["Repaired", "repaired"];
+    const bad = c.verdicts.find(v => NEEDS_REPAIR.includes(v.verdict));
+    if (bad) return [VERDICT[bad.verdict], bad.verdict];
+    if (!c.verdicts.length) return ["Nothing promised", ""];
+    return ["Kept", "kept"];
+  }
+  const how = (c) => c.origin === "simulated" ? "Automated test" + (c.fault ? ", " + words(c.fault) : "")
+    : (CHANNEL[c.channel] || "Call") + (c.fault ? ", breaking: " + words(c.fault) : "");
   function entry(c) {
-    const box = el("article", "entry" + (!firstPaint && !seenCalls.has(c.call_id) ? " new" : ""));
+    const box = el("details", "entry" + (!firstPaint && !seenCalls.has(c.call_id) ? " new" : ""));
     seenCalls.add(c.call_id);
-    const head = el("div", "entry-head");
-    head.append(el("span", "tag " + c.origin, ORIGIN[c.origin] + (c.fault ? ": " + words(c.fault) : "")));
-    if (c.origin !== "simulated") head.append(el("span", "", (CHANNEL[c.channel] || "Call").toLowerCase()));
-    if (companyList.length > 1 && c.company) head.append(el("span", "", c.company));
-    head.append(el("span", "", when(c.started_at || c.created_at)));
-    const rate = perMinute(c);
-    for (const bit of [length(c.duration_ms), c.cost_cents != null ? "cost " + cents(c.cost_cents) + (rate ? " (" + cents(rate) + " a minute)" : "") : null, c.e2e_p50 ? "answered in " + ms(c.e2e_p50) : null]) if (bit) head.append(el("span", "", bit));
-    if (myCall && c.call_id === myCall) head.append(el("span", "tag", "your call"));
-    box.append(head);
+    box.open = openCalls.has(c.call_id);
+    box.addEventListener("toggle", () => box.open ? openCalls.add(c.call_id) : openCalls.delete(c.call_id));
+    const head = el("summary");
+    const [label, cls] = result(c);
+    head.append(el("span", "", when(c.started_at || c.created_at)), el("span", "", c.company || ""), el("span", "dim", how(c)),
+      el("span", "dim", length(c.duration_ms) || ""), el("span", "dim", c.cost_cents != null ? cents(c.cost_cents) : ""), el("span", "stamp " + cls, label));
+    const detail = el("div", "detail");
     if (c.tools.length) {
-      const t = el("div", "tools");
-      c.tools.forEach((x, i) => { if (i) t.append(" → "); t.append(el("b", x.ok ? "" : "bad", x.tool), ` ${x.ok ? "ok" : words(x.code).toLowerCase()} ${x.ms} ms`); });
-      box.append(t);
+      const ol = el("ol", "steps");
+      for (const t of c.tools) { const li = el("li"); li.append(el("span", "dot" + (t.ok ? "" : " bad")), el("span", "", (TOOL[t.tool] || words(t.tool)) + (t.ok ? "" : ", it failed")), el("span", "ms", t.ms + " ms")); ol.append(li); }
+      detail.append(ol);
     }
-    if (!c.checked) box.append(el("p", "nothing", c.ended_at ? "Waiting for the checker." : "Call in progress, or its end has not been reported yet."));
-    else if (!c.verdicts.length) box.append(el("p", "nothing", "Nothing was promised on this call, so there was nothing to check."));
-    box.append(...promises(c, "feed"));
+    if (!c.checked) detail.append(el("p", "note", c.ended_at ? "Waiting for the check." : "The call is in progress."));
+    else if (!c.verdicts.length) detail.append(el("p", "note", "Nothing was promised on this call, so there was nothing to check."));
+    detail.append(...promises(c, "feed"));
+    const facts = [c.e2e_p50 ? "Replied in about " + ms(c.e2e_p50) + "." : "", perMinute(c) ? "Cost " + cents(perMinute(c)) + " a minute." : ""].filter(Boolean).join(" ");
+    if (facts) detail.append(el("p", "note", facts));
+    box.append(head, detail);
     return box;
   }
-  // What was said next to what was found, one row per promise, then any repair.
+  // What was said next to what was found, one block per promise, then any repair.
   function promises(c, where) {
     const out = [];
     for (const v of c.verdicts.filter(v => v.verdict !== "repaired")) {
       const fixed = c.verdicts.find(r => r.verdict === "repaired" && r.kind === v.kind && r.ref === v.ref);
       const shown = fixed ? "repaired" : v.verdict;
       const row = el("div", "promise");
-      const a = el("div", "col"); a.append(el("small", "", "SAID"), el("p", "", said(v)));
+      const a = el("div"); a.append(el("small", "", "The agent said"), el("p", "", said(v)));
       const [text, bad] = found(v);
-      const b = el("div", "col"); b.append(el("small", "", "FOUND"), el("p", bad ? "none" : "", text));
+      const b = el("div"); b.append(el("small", "", "The check found"), el("p", bad ? "none" : "", text));
       const key = where + c.call_id + v.kind + (v.ref || "") + shown;
       const stamp = el("span", "stamp " + shown + (!firstPaint && !seenStamps.has(key) ? " fresh" : ""), VERDICT[shown]);
       seenStamps.add(key);
@@ -488,72 +492,72 @@
     for (const i of c.incidents) {
       const r = el("div", "repair" + (i.status === "open" ? " open" : ""));
       const took = i.closed_at ? Math.max(0, (new Date(i.closed_at) - new Date(c.ended_at || i.opened_at)) / 1000) : null;
-      r.append(el("b", "", i.status === "repaired" ? "Repaired" : i.status === "open" ? "Needs a person" : "Handed to a person"), "  " + i.steps.map(s => STEP[s.step] || s.step).join(" → "));
-      if (took != null && i.status === "repaired") r.append(`  ·  ${took.toFixed(0)} s after the call ended`);
+      r.append(el("b", "", i.status === "repaired" ? "Repaired:" : i.status === "open" ? "Needs a person:" : "Handed to a person:"), i.steps.map(s => STEP[s.step] || s.step).join(", then "));
+      if (took != null && i.status === "repaired") r.append(`. Done ${took.toFixed(0)} s after the call ended.`);
       out.push(r);
     }
     return out;
   }
+
+  // ---- every call
   async function feed() {
     try {
-      const data = await (await fetch("/api/v1/calls?limit=30" + (origin ? "&origin=" + origin : ""))).json();
+      const all = (await (await fetch("/api/v1/calls?limit=100")).json()).calls;
+      const shown = all.filter(c => filter === "all" || (filter === "tests") === (c.origin === "simulated")).slice(0, 40);
       const list = $("feed");
-      if (!data.calls.length) list.replaceChildren(el("p", "empty", "No calls here yet."));
-      else list.replaceChildren(...data.calls.map(entry));
-      // The latest-call panel always looks at every kind of call, whatever the filter says.
-      const all = origin || PINNED ? (await (await fetch("/api/v1/calls?limit=100")).json()).calls : data.calls;
+      if (!shown.length) list.replaceChildren(el("p", "empty", filter === "tests" ? "No automated tests have run yet." : "No calls yet. Dial the number or call from this browser."));
+      else list.replaceChildren(...shown.map(entry));
       latest(all);
-      // Opened as /#latest (for showing a call as it happens): go there once the page has its height.
-      if (firstPaint && location.hash === "#latest") $("latest").scrollIntoView({ block: "start" });
       firstPaint = false;
     } catch { /* keep what is on screen */ }
   }
   for (const b of document.querySelectorAll(".filters button")) b.addEventListener("click", () => {
-    origin = b.dataset.origin;
+    filter = b.dataset.filter;
     document.querySelectorAll(".filters button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
     firstPaint = true; feed();
   });
 
-  // ---- the latest call, step by step: the visitor's own, or the newest one anybody made
+  // ---- the live call, step by step: the visitor's own, or the newest one anybody made
   function latest(calls) {
     let c = myCall ? calls.find(x => x.call_id === myCall) : null;
     const waitingForMine = !c && myCall && live;
-    // ?call=<id> keeps the panel on one earlier call, to show it again later.
+    // ?call=<id> keeps this screen on one earlier call, to show it again later.
     if (!c && !waitingForMine && PINNED) c = calls.find(x => x.call_id === PINNED) || null;
     if (!c && !waitingForMine) c = calls.find(x => x.origin !== "simulated"
       && Date.now() - new Date(x.ended_at || x.started_at || x.created_at) < RECENT_MS) || null;
     const on = !!c || waitingForMine;
-    $("latest").classList.toggle("on", on); $("latest-empty").hidden = on; $("latest-body").hidden = !on;
+    $("latest-empty").hidden = on; $("latest-body").hidden = !on;
     const meta = $("latest-meta"); meta.replaceChildren();
-    if (!on) return;
+    const going = on && (c ? !c.ended_at : live);
+    $("nav-live").hidden = !going; $("hang").hidden = !live;
+    if (!on) { $("latest-h").textContent = "Live call"; return; }
     const mineToo = c ? c.call_id === myCall : true;
-    const going = c ? !c.ended_at : live;
-    $("latest-h").textContent = mineToo ? "Your call" : c.call_id === PINNED ? "An earlier call" : "Latest call";
+    $("latest-h").textContent = mineToo ? "Your call" : c.call_id === PINNED ? "An earlier call" : going ? "Live call" : "Latest call";
     if (c) {
-      meta.append(el("span", "tag " + c.origin, (CHANNEL[c.channel] || "Call") + (c.fault ? ", fault armed: " + words(c.fault) : "")));
       if (c.company) meta.append(el("span", "", c.company));
+      meta.append(el("span", "", how(c)));
     }
-    if (going) { const s = el("span"); s.append(el("i", "livedot"), "in progress"); meta.append(s); }
+    if (going) { const s = el("span"); s.append(el("i", "livedot"), "In progress"); meta.append(s); }
     else if (c.ended_at) {
       const ago = Math.max(0, Math.round((Date.now() - new Date(c.ended_at)) / 1000));
       meta.append(el("span", "", length(c.duration_ms) || ""),
-        el("span", "", ago < 90 ? "ended " + ago + " s ago" : ago < 3600 ? "ended " + Math.round(ago / 60) + " min ago" : when(c.ended_at)));
+        el("span", "", ago < 90 ? "Ended " + ago + " s ago" : ago < 3600 ? "Ended " + Math.round(ago / 60) + " min ago" : when(c.ended_at)));
     }
 
     const steps = [];
     const add = (text, cls = "", right = "") => steps.push([text, cls, right]);
-    if (!c) { if (myFault) add("fault armed: " + words(myFault)); add("waiting for the call to show up", "wait"); }
+    if (!c) { if (myFault) add("Set to break: " + words(myFault)); add("Waiting for the call to connect", "wait"); }
     else {
-      add("call answered" + (c.e2e_p50 ? ", replies in about " + ms(c.e2e_p50) : ""));
-      for (const t of c.tools) add((TOOL[t.tool] || t.tool) + (t.ok ? "" : ", it failed"), t.ok ? "" : "bad", t.ms + " ms");
-      if (going) add(c.tools.length ? "call in progress" : "listening for the first tool call", "wait");
-      else if (!c.checked) add("call ended, waiting for the checker", "wait");
+      add("Call answered" + (c.e2e_p50 ? ". It replies in about " + ms(c.e2e_p50) : ""));
+      for (const t of c.tools) add((TOOL[t.tool] || words(t.tool)) + (t.ok ? "" : ", it failed"), t.ok ? "" : "bad", t.ms + " ms");
+      if (going) add(c.tools.length ? "Call in progress" : "Talking", "wait");
+      else if (!c.checked) add("Call ended. Checking what was promised", "wait");
       else {
-        if (!c.verdicts.length) add("checker: nothing was promised, nothing to check");
-        for (const v of c.verdicts) add("checker: " + VERDICT[v.verdict].toLowerCase() + ". " + v.reason, NEEDS_REPAIR.includes(v.verdict) ? "bad" : "");
-        if (c.verdicts.some(v => NEEDS_REPAIR.includes(v.verdict)) && !c.incidents.length) add("waiting for the repair workflow", "wait");
-        for (const i of c.incidents) for (const s of i.steps) add("repair: " + (STEP[s.step] || s.step));
-        if (c.incidents.some(i => i.status === "repaired") && !c.verdicts.some(v => v.verdict === "repaired")) add("waiting for the checker to look again", "wait");
+        if (!c.verdicts.length) add("Checked: nothing was promised");
+        for (const v of c.verdicts) add("Checked: " + VERDICT[v.verdict].toLowerCase() + ". " + v.reason, NEEDS_REPAIR.includes(v.verdict) ? "bad" : "");
+        if (c.verdicts.some(v => NEEDS_REPAIR.includes(v.verdict)) && !c.incidents.length) add("Putting it right", "wait");
+        for (const i of c.incidents) for (const s of i.steps) add("Repair: " + (STEP[s.step] || s.step));
+        if (c.incidents.some(i => i.status === "repaired") && !c.verdicts.some(v => v.verdict === "repaired")) add("Checking the repair", "wait");
       }
     }
     const list = $("latest-steps");
@@ -565,7 +569,7 @@
     });
     while (list.children.length > steps.length) list.lastChild.remove();
 
-    const cost = $("latest-cost"); cost.replaceChildren(el("small", "", "WHAT THIS CALL COST"));
+    const cost = $("latest-cost"); cost.replaceChildren(el("h2", "", "What this call cost"));
     if (!c || c.cost_cents == null || going) cost.append(el("p", "", going ? "Shown when the call ends." : "Not reported yet."));
     else {
       const big = el("div", "big", cents(c.cost_cents)); big.append(el("span", "", "for " + (length(c.duration_ms) || "the call"))); cost.append(big);
@@ -574,24 +578,23 @@
       if (rate && parts.length) {
         const ul = el("ul");
         for (const p of parts) { const li = el("li"); li.append(el("span", "", product(p.product)), el("b", "", cents(p.cents_per_minute) + " a minute")); ul.append(li); }
-        const total = el("li", "total"); total.append(el("span", "", "this call"), el("b", "", cents(rate) + " a minute")); ul.append(total);
+        const total = el("li", "total"); total.append(el("span", "", "Total"), el("b", "", cents(rate) + " a minute")); ul.append(total);
         cost.append(ul);
       }
-      cost.append(el("p", "", "As charged by the voice platform for this call. The database, the workflows and the checker run on one small computer."));
     }
     $("latest-promises").replaceChildren(...(c && c.checked ? promises(c, "latest") : []));
   }
 
   // ---- calling
   function idle(message) {
-    live = false; button.disabled = false; button.classList.remove("live"); $("lead-go").disabled = false;
-    button.textContent = "Call " + (companyList.find(c => c.id === tenant)?.name || "from your browser");
+    live = false; $("hang").hidden = true; button.disabled = false; button.classList.remove("live"); $("lead-go").disabled = false;
+    button.textContent = "Call from this browser";
     if (message !== undefined) status.textContent = message;
     feed();
   }
   async function start(lead) {
     button.disabled = true; $("lead-go").disabled = true; status.textContent = lead ? "Ringing you back…" : "Starting the call…";
-    myFault = lead ? "" : document.querySelector('input[name="fault"]:checked')?.value || "";
+    myFault = lead ? "" : $("fault").value || "";
     let call;
     try {
       const r = await fetch("/api/v1/web-call", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -604,32 +607,34 @@
         const { RetellWebClient } = await import(SDK);
         client = new RetellWebClient();
         client.on("call_started", () => { status.textContent = "Connected. Say hello."; });
-        client.on("call_ended", () => idle("Call ended. The checker is looking at it."));
+        client.on("call_ended", () => idle("Call ended."));
         client.on("error", () => { client.stopCall(); idle("The call dropped. You can try again."); });
       }
       await client.startCall({ callId: call.call_id, accessToken: call.access_token, transport: call.transport, iceServers: call.ice_servers });
-      live = true; myCall = call.call_id; latest([]);
-      $("latest").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      live = true; myCall = call.call_id; latest([]); location.hash = "#live";
       button.disabled = false; button.classList.add("live"); button.textContent = "Hang up";
       status.textContent = (lead ? "It is calling you. " : "Connecting… ") + "Allow the microphone if your browser asks.";
     } catch { idle("The call could not connect. Allow the microphone and try again."); }
   }
-  button.addEventListener("click", () => { if (live && client) { client.stopCall(); idle("Call ended. The checker is looking at it."); } else start(); });
+  const hangUp = () => { if (live && client) { client.stopCall(); idle("Call ended."); $("hang").hidden = true; } };
+  button.addEventListener("click", () => live ? hangUp() : start());
+  $("hang").addEventListener("click", hangUp);
   $("lead").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (live) return;
-    $("lead-go").disabled = true; status.textContent = "Sending the form…";
+    $("lead-go").disabled = true; status.textContent = "Sending the request…";
     try {
       const r = await fetch("/webhook/lead", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tenant, issue: $("issue").value, consent: $("consent").checked, consent_text: $("consent-text").textContent }) });
       const lead = await r.json();
-      if (!lead.ok) return idle(lead.message || "The form could not be sent.");
+      if (!lead.ok) return idle(lead.message || "The request could not be sent.");
       start(lead.lead);
-    } catch { idle("The form could not be sent. Try again in a minute."); }
+    } catch { idle("The request could not be sent. Try again in a minute."); }
   });
 
   score(); feed();
   setInterval(() => { if (!document.hidden) { feed(); score(); } }, 3000);
+
 </script>
 </body>
 </html>

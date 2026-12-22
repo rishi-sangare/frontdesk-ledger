@@ -1,7 +1,7 @@
 PY = uv run -q --python 3.12 --with pytest --with 'psycopg[binary,pool]' --with pyyaml --with fastapi --with httpx
 TEST_DB = postgresql://postgres:test@127.0.0.1:55432/fdl_test
 
-.PHONY: backfill up down logs migrate tenant workflows sim test test-db test-live agent-dry agent-deploy ship tunnel host funnel gate evals
+.PHONY: backfill up down logs migrate tenant workflows sim test test-db test-live agent-dry agent-deploy ship tunnel host funnel gate evals page
 
 up:            ## start everything
 	docker compose up -d --build
@@ -26,6 +26,9 @@ sim:           ## play a scripted call, signed like Retell: make sim [FAULT=lost
 
 gate:          ## play every scripted call and fault, fail if any verdict is not the expected one
 	@cd scripts && uv run -q --python 3.12 python gate.py $(BASE)
+
+page:          ## build web/public/index.html from the three files in web/src
+	@python3 web/src/build.py
 
 evals:         ## play the difficult callers against the deployed script (costs money, it says how much): make evals [RUNS=3] [ONLY=a,b] [YES=1]
 	@set -a; . ./.env; set +a; $(PY) python scripts/evals.py --runs $(or $(RUNS),3) $(if $(ONLY),--only $(ONLY),) $(if $(YES),--yes,)

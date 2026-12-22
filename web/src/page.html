@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Front Desk Ledger</title>
+<meta name="description" content="An AI receptionist that answers the phone and books visits, and a separate check of everything it promised on each call.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*CSS*/
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <a class="brand" href="#call">Front Desk Ledger</a>
+    <nav id="nav" aria-label="Sections">
+      <a href="#call" data-view="call">Call</a>
+      <a href="#live" data-view="live">Live call<i class="livedot" id="nav-live" hidden></i></a>
+      <a href="#calls" data-view="calls">All calls</a>
+      <a href="#safeguards" data-view="safeguards">Safeguards</a>
+    </nav>
+    <div class="side-foot">
+      <p id="beat">Checker: checking</p>
+      <p>Demo. The companies are made up.</p>
+    </div>
+  </aside>
+
+  <main>
+    <section class="view" id="view-call" aria-labelledby="call-h">
+      <h1 id="call-h">Call the front desk</h1>
+      <p class="sub">An AI receptionist answers for a small business and books visits. After each call, everything it promised is checked against what was really booked.</p>
+
+      <div class="seg" id="companies" role="group" aria-label="Which company to call" hidden></div>
+
+      <div class="callcard">
+        <div class="dial" id="dial" hidden>
+          <span class="label">By phone</span>
+          <a id="dial-link"></a>
+        </div>
+        <div class="browser">
+          <span class="label">Or without a phone</span>
+          <button id="call" type="button">Call from this browser</button>
+          <p id="status" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="options">
+        <div class="opt" id="fault-box">
+          <label for="fault">Break something on this call</label>
+          <select id="fault"><option value="">Nothing, a normal call</option></select>
+          <p class="fine" id="fault-what">The call goes through untouched.</p>
+        </div>
+        <form class="opt" id="lead">
+          <label for="issue">Have it call you about</label>
+          <div class="row">
+            <select id="issue" required></select>
+            <button type="submit" class="quiet" id="lead-go">Call me</button>
+          </div>
+          <label class="consent"><input type="checkbox" id="consent" required><span id="consent-text">You may call me back in this browser tab now. I know this is a demo and the call is transcribed.</span></label>
+        </form>
+      </div>
+      <p class="fine" id="note-limits">Both companies are made up. Calls are transcribed, so use made-up details.</p>
+    </section>
+
+    <section class="view" id="view-live" aria-labelledby="latest-h" hidden>
+      <div class="vh">
+        <h1 id="latest-h">Live call</h1>
+        <div class="meta" id="latest-meta"></div>
+        <button type="button" class="quiet hang" id="hang" hidden>Hang up</button>
+      </div>
+      <div id="latest">
+        <p class="empty" id="latest-empty">No call in the last half hour. A call shows up here as it happens.</p>
+        <div id="latest-body" hidden>
+          <div class="live-grid">
+            <div class="card">
+              <h2>What happened</h2>
+              <ol class="steps" id="latest-steps" aria-live="polite"></ol>
+            </div>
+            <div class="card cost" id="latest-cost"></div>
+          </div>
+          <div id="latest-promises"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-calls" aria-labelledby="calls-h" hidden>
+      <div class="vh">
+        <h1 id="calls-h">All calls</h1>
+        <div class="seg filters" role="group" aria-label="Which calls to show">
+          <button type="button" data-filter="people" aria-pressed="true">Calls</button>
+          <button type="button" data-filter="tests" aria-pressed="false">Automated tests</button>
+          <button type="button" data-filter="all" aria-pressed="false">Everything</button>
+        </div>
+      </div>
+      <div class="stats">
+        <div><b id="t-answer">–</b><span>typical time to reply</span></div>
+        <div><b id="t-checked">–</b><span>promises checked, tests included</span></div>
+        <div><b id="t-repaired">–</b><span id="t-repaired-label">put right without a person</span></div>
+        <div><b id="t-refused">–</b><span>forged requests refused</span></div>
+      </div>
+      <div class="log-head" aria-hidden="true"><span>When</span><span>Company</span><span>How</span><span>Length</span><span>Cost</span><span>Result</span></div>
+      <div id="feed"><p class="empty">Loading calls…</p></div>
+    </section>
+
+    <section class="view" id="view-safeguards" aria-labelledby="safe-h" hidden>
+      <h1 id="safe-h">Safeguards</h1>
+      <p class="sub">What goes wrong on real phone lines, and what happens here when it does. Each line has an automated test behind it.</p>
+      <table class="edges">
+        <tbody>
+<!--EDGE_ROWS-->
+        </tbody>
+      </table>
+
+      <h2 class="h2">How a call is handled</h2>
+      <ol class="how">
+        <li><b>The agent asks, the database books.</b> The visit is written by the database, and the sentence the caller hears is built from the stored row.</li>
+        <li><b>A separate check runs after the call.</b> It lists what was promised and looks for each thing. It can read bookings and cannot change them.</li>
+        <li><b>What is wrong gets fixed, or handed to a person.</b> A fix only counts once the check has seen it.</li>
+      </ol>
+
+      <h2 class="h2">Not built yet</h2>
+      <ul class="notyet">
+        <li>Calling out to a real phone. The call-back rings this browser tab.</li>
+        <li>Sending texts. Follow-ups and reminders are written and held.</li>
+        <li>Passing a live call to a person. It pages someone and promises a call back, with a deadline that is tracked.</li>
+        <li>Noisy lines and strong accents have been checked by ear on a few calls, not measured.</li>
+        <li>It runs on one small computer and has carried no real customers.</li>
+      </ul>
+      <p class="fine">Built by Rishi Sangare with Retell, n8n, Postgres and FastAPI. The code is at <a href="https://github.com/rishi-sangare/frontdesk-ledger" rel="noopener">github.com/rishi-sangare/frontdesk-ledger</a>.</p>
+    </section>
+  </main>
+</div>
+
+<script type="module">
+/*JS*/
+</script>
+</body>
+</html>
