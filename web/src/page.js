@@ -11,7 +11,8 @@
                  urgent_task_created: "urgent task for a person", task_created: "task for a person", cancelled_now: "cancelled" };
   const TOOL = { check_service_area: "Checked the service area", get_open_slots: "Looked up open times", book_visit: "Booked the visit",
                  find_booking: "Looked up a booking", reschedule_visit: "Moved the visit", cancel_visit: "Cancelled the visit",
-                 page_on_call: "Paged the on-call technician", take_message: "Took a message for the office" };
+                 page_on_call: "Paged the on-call technician", take_message: "Took a message for the office",
+                 request_callback: "Set a call-back" };
   const NEEDS_REPAIR = ["broken", "mismatch", "unreported_action"];
   const CHANNEL = { phone: "Phone", web: "Browser" };
   const RECENT_MS = 30 * 60 * 1000;
@@ -251,7 +252,7 @@
     if (v.said) return "“" + v.said + "”";
     if (v.source === "database") return "“I couldn’t confirm that just now.”";
     if (v.kind === "booked") return "The agent said it was booked. Nothing confirmed it.";
-    if (v.kind === "callback") return "The agent promised a call back.";
+    if (v.kind === "callback") return v.asked ? "The caller asked to be called back." : "The agent promised a call back.";
     if (v.kind === "price") return "The agent quoted a price.";
     return "The agent said it was " + v.kind + ".";
   }
@@ -381,6 +382,9 @@
         if (c.incidents.some(i => i.status === "repaired") && !c.verdicts.some(v => v.verdict === "repaired")) add("Checking the repair", "wait");
         c.verdicts.filter(v => v.verdict === "repaired").forEach(checked);
       }
+      // A call-back the caller asked for. The demo dials no one, so say that plainly.
+      if (c.callback) add("Call-back for " + c.callback.when + (c.callback.time_given ? ", the time the caller asked for" :
+        ", the default time") + ". Not dialled in this demo", "", "office time");
     }
     const list = $("latest-steps");
     if (list.dataset.call !== (c ? c.call_id : "")) { list.replaceChildren(); list.dataset.call = c ? c.call_id : ""; }

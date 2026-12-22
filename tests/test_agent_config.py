@@ -19,11 +19,11 @@ SERVER_SIDE = {"p_tenant", "p_call_id", "p_now", "p_build_hash", "p_limit", "p_k
 PROMPT = (ROOT / "agent" / "prompt.md").read_text()
 BUILT = deploy_agent.build("https://desk.example.test")
 TOOLS = {t["name"]: t for t in BUILT["llm"]["general_tools"]}
-SQL = (ROOT / "db" / "migrations" / "002_functions.sql").read_text()
+SQL = "\n".join(f.read_text() for f in sorted((ROOT / "db" / "migrations").glob("*.sql")))
 
 
 def sql_args(function: str) -> set:
-    sig = re.search(rf"CREATE FUNCTION ops\.{function}\((.*?)\)\s*RETURNS", SQL, re.S).group(1)
+    sig = re.findall(rf"CREATE (?:OR REPLACE )?FUNCTION ops\.{function}\((.*?)\)\s*RETURNS", SQL, re.S)[-1]
     return set(re.findall(r"\b(p_[a-z_]+)\b", sig))
 
 
@@ -69,6 +69,7 @@ def test_each_tool_matches_its_database_function():
         "book_visit": "book_visit", "find_booking": "find_booking",
         "reschedule_visit": "reschedule_visit", "cancel_visit": "cancel_visit",
         "page_on_call": "create_callback", "take_message": "create_callback",
+        "request_callback": "request_callback",
     }
     assert set(mapping) == {n for n, t in TOOLS.items() if t["type"] == "custom"}
     for tool, function in mapping.items():
@@ -92,7 +93,8 @@ def test_tools_are_shaped_the_way_retell_expects():
 
 def test_only_idempotent_tools_are_retried():
     retried = {n for n, t in TOOLS.items() if t.get("max_retry", 0) > 0}
-    assert retried == {"book_visit", "reschedule_visit", "cancel_visit", "page_on_call", "take_message"}
+    assert retried == {"book_visit", "reschedule_visit", "cancel_visit", "page_on_call", "take_message",
+                       "request_callback"}
 
 
 def test_post_call_fields_are_valid():

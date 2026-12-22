@@ -530,9 +530,17 @@ SELECT c.call_id, c.tenant_id, (SELECT t.name FROM ops.tenants t WHERE t.id = c.
        (SELECT coalesce(jsonb_agg(jsonb_build_object('tool', t.tool, 'code', t.result_code, 'ok', t.ok, 'ms', t.ms)
                                   ORDER BY t.id), '[]'::jsonb)
         FROM ops.tool_calls t WHERE t.call_id = c.call_id) AS tools,
+       -- the call-back the caller asked for, if any: when, in the company's own time
+       (SELECT jsonb_build_object('due_at', k.due_at, 'when', ops.say_moment(k.due_at, tn.timezone),
+                                  'done', k.done_at IS NOT NULL,
+                                  'time_given', EXISTS (SELECT 1 FROM ops.tool_calls t WHERE t.call_id = c.call_id
+                                                        AND t.result_code = 'CALLBACK_SET'
+                                                        AND (t.facts ->> 'time_given')::boolean))
+        FROM ops.tasks k JOIN ops.tenants tn ON tn.id = k.tenant_id
+        WHERE k.call_id = c.call_id AND k.kind = 'callback_request' ORDER BY k.id DESC LIMIT 1) AS callback,
        (SELECT coalesce(jsonb_agg(jsonb_build_object(
                    'kind', cl.kind, 'source', cl.source, 'verdict', v.verdict, 'field', v.field, 'reason', v.reason,
-                   'ref', cl.stated ->> 'ref', 'said', cl.stated ->> 'say',
+                   'ref', cl.stated ->> 'ref', 'said', cl.stated ->> 'say', 'asked', (cl.stated ->> 'requested')::boolean,
                    'evidence', (SELECT coalesce(jsonb_agg(jsonb_build_object(
                                     'system', e.system, 'found', e.found, 'observed', e.observed) ORDER BY e.id), '[]'::jsonb)
                                 FROM ledger.evidence e WHERE e.claim_id = cl.id))

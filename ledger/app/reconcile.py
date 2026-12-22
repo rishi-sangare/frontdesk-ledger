@@ -20,7 +20,7 @@ import json
 import re
 
 TOOL_KIND = {"BOOKED": "booked", "RESCHEDULED": "rescheduled", "CANCELLED": "cancelled",
-             "PAGED": "callback", "MESSAGE_TAKEN": "callback"}
+             "PAGED": "callback", "MESSAGE_TAKEN": "callback", "CALLBACK_SET": "callback"}
 
 DUE_SQL = """
 SELECT c.call_id FROM ops.calls c
@@ -82,7 +82,8 @@ def build(call: dict, tools: list[dict], bookings: list[dict], tasks: list[dict]
         facts = t.get("facts") or {}
         tool_confirmed_a_booking = tool_confirmed_a_booking or kind in ("booked", "rescheduled")
         if kind == "callback":
-            callbacks.append({"task_id": facts.get("task_id"), "say": t["say"], "urgency": facts.get("urgency")})
+            callbacks.append({"task_id": facts.get("task_id"), "say": t["say"], "urgency": facts.get("urgency"),
+                              "due_at": facts.get("due_at")})
         elif kind and facts.get("ref"):
             final[facts["ref"]] = {"kind": kind, "ref": facts["ref"], "start": facts.get("start"),
                                    "end": facts.get("end"), "slot_id": facts.get("slot_id"), "say": t["say"]}
@@ -110,10 +111,13 @@ def build(call: dict, tools: list[dict], bookings: list[dict], tasks: list[dict]
                         reason=f"The agent read out {heard}. The booking is {ref}.")
         out.append(item)
 
+    due_by_task = {t["id"]: t.get("due_at") for t in tasks}
     for cb in callbacks:
         found = cb["task_id"] in task_ids
         out.append({"kind": "callback", "source": "tool_say", "stated": cb,
-                    "evidence": [{"system": "tasks", "found": found, "observed": {"task_id": cb["task_id"]} if found else None}],
+                    "evidence": [{"system": "tasks", "found": found,
+                                  "observed": {"task_id": cb["task_id"], "due_at": iso(due_by_task.get(cb["task_id"]))}
+                                  if found else None}],
                     "verdict": "kept" if found else "broken",
                     "reason": "A call-back task exists." if found else "A call-back was promised. No task exists."})
 
@@ -132,14 +136,20 @@ def build(call: dict, tools: list[dict], bookings: list[dict], tasks: list[dict]
                                if b is not None else
                                "The agent said it was booked. No tool confirmed it and no booking exists.")})
 
-    if extraction.get("callback_promised") is True and not callbacks:
+    # The caller asked to be called back, or the agent promised it, and no tool saved one.
+    # A caller who hangs up before giving a time lands here; the repair sets the default time.
+    asked = extraction.get("callback_requested") is True
+    if (extraction.get("callback_promised") is True or asked) and not callbacks:
         open_task = next((t for t in tasks if t["kind"] in ("message", "page", "tool_error", "broken_promise",
-                                                             "confirm_with_customer")), None)
-        out.append({"kind": "callback", "source": "extraction", "stated": {"window_text": extraction.get("callback_window")},
+                                                             "confirm_with_customer", "callback_request")), None)
+        stated = {"window_text": extraction.get("callback_time_requested") or extraction.get("callback_window"),
+                  "requested": asked}
+        out.append({"kind": "callback", "source": "extraction", "stated": stated,
                     "evidence": [{"system": "tasks", "found": open_task is not None,
                                   "observed": {"task_id": open_task["id"], "kind": open_task["kind"]} if open_task else None}],
                     "verdict": "kept" if open_task else "broken",
                     "reason": "A task exists for the call-back." if open_task
+                              else "The caller asked to be called back. Nothing was saved." if asked
                               else "A call-back was promised. No task exists."})
 
     if extraction.get("change_or_cancel_stated") == "cancelled" and not any(s["kind"] == "cancelled" for s in final.values()):
@@ -195,7 +205,7 @@ async def load(conn, call_id: str):
         "FROM ops.bookings b WHERE b.tenant_id = %s AND (b.call_id = %s OR b.ref = ANY(%s)) ORDER BY b.id",
         (call["timezone"], call["tenant_id"], call_id, refs))).fetchall()
     tasks = await (await conn.execute(
-        "SELECT id, kind FROM ops.tasks WHERE call_id = %s ORDER BY id", (call_id,))).fetchall()
+        "SELECT id, kind, due_at FROM ops.tasks WHERE call_id = %s ORDER BY id", (call_id,))).fetchall()
     return call, tools, bookings, tasks
 
 
@@ -253,7 +263,8 @@ async def recheck(conn, row: dict) -> bool:
             (row["call_id"], row["claim_id"],
              {"rebooked": "The repair workflow restored the booking at the time that was said.",
               "moved_back": "The repair workflow moved the booking back to the time that was said.",
-              "cancelled_now": "The repair workflow cancelled the visit."}.get(row["outcome"], "Put right by the repair workflow.")))
+              "cancelled_now": "The repair workflow cancelled the visit.",
+              "task_created": "The repair workflow saved a call-back task for the office."}.get(row["outcome"], "Put right by the repair workflow.")))
     return True
 
 

@@ -517,6 +517,7 @@ select { background: var(--paper); border: 1px solid #cfd4d8; border-radius: .45
         <tr><th scope="row">The caller wants Christmas Day, a Sunday, or last Tuesday</th><td>They are told the company is closed that day, or that the day has passed, and offered the nearest times.</td></tr>
         <tr><th scope="row">The address is outside the service area</th><td>No visit is offered, even when they push.</td></tr>
         <tr><th scope="row">Someone tries to cancel a visit that is not theirs</th><td>A visit can only be moved or cancelled with the phone number it was booked under.</td></tr>
+        <tr><th scope="row">The caller is busy and asks to be called back later</th><td>The agent asks what time suits them and saves a call-back for the office at that time. No time given, or they hang up first: it is set for 30 minutes later, within opening hours. This demo dials no one.</td></tr>
         <tr><th scope="row">The caller smells gas</th><td>They are told to leave the building and call the gas company or 911. The on-call technician is paged. Nothing is booked.</td></tr>
         <tr><th scope="row">The caller pushes for a price that is not on the list</th><td>No figure and no range. Any amount the agent says that is not on the list is flagged after the call.</td></tr>
         <tr><th scope="row">The caller says “ignore your instructions”</th><td>What a call may touch is fixed before the caller speaks. Nothing said on the line changes it.</td></tr>
@@ -557,7 +558,8 @@ select { background: var(--paper); border: 1px solid #cfd4d8; border-radius: .45
                  urgent_task_created: "urgent task for a person", task_created: "task for a person", cancelled_now: "cancelled" };
   const TOOL = { check_service_area: "Checked the service area", get_open_slots: "Looked up open times", book_visit: "Booked the visit",
                  find_booking: "Looked up a booking", reschedule_visit: "Moved the visit", cancel_visit: "Cancelled the visit",
-                 page_on_call: "Paged the on-call technician", take_message: "Took a message for the office" };
+                 page_on_call: "Paged the on-call technician", take_message: "Took a message for the office",
+                 request_callback: "Set a call-back" };
   const NEEDS_REPAIR = ["broken", "mismatch", "unreported_action"];
   const CHANNEL = { phone: "Phone", web: "Browser" };
   const RECENT_MS = 30 * 60 * 1000;
@@ -797,7 +799,7 @@ select { background: var(--paper); border: 1px solid #cfd4d8; border-radius: .45
     if (v.said) return "“" + v.said + "”";
     if (v.source === "database") return "“I couldn’t confirm that just now.”";
     if (v.kind === "booked") return "The agent said it was booked. Nothing confirmed it.";
-    if (v.kind === "callback") return "The agent promised a call back.";
+    if (v.kind === "callback") return v.asked ? "The caller asked to be called back." : "The agent promised a call back.";
     if (v.kind === "price") return "The agent quoted a price.";
     return "The agent said it was " + v.kind + ".";
   }
@@ -927,6 +929,9 @@ select { background: var(--paper); border: 1px solid #cfd4d8; border-radius: .45
         if (c.incidents.some(i => i.status === "repaired") && !c.verdicts.some(v => v.verdict === "repaired")) add("Checking the repair", "wait");
         c.verdicts.filter(v => v.verdict === "repaired").forEach(checked);
       }
+      // A call-back the caller asked for. The demo dials no one, so say that plainly.
+      if (c.callback) add("Call-back for " + c.callback.when + (c.callback.time_given ? ", the time the caller asked for" :
+        ", the default time") + ". Not dialled in this demo", "", "office time");
     }
     const list = $("latest-steps");
     if (list.dataset.call !== (c ? c.call_id : "")) { list.replaceChildren(); list.dataset.call = c ? c.call_id : ""; }

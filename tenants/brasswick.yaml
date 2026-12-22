@@ -53,6 +53,7 @@ prices:
   - { item: water heater flush, amount: 129 }
 
 callback_minutes: { normal: 120, urgent: 15 }
+callback_default_minutes: 30   # a call-back with no time given: this long after the call, in opening hours
 
 on_call:
   policy: page          # page a human and promise a call-back; no live transfer on the public line

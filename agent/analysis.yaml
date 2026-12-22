@@ -7,6 +7,8 @@ fields:
   - { type: string, name: stated_zip, description: "The ZIP code the caller gave for the visit. Empty if none." }
   - { type: enum, name: change_or_cancel_stated, description: "Did the agent tell the caller an existing visit was moved or cancelled?", choices: [none, rescheduled, cancelled] }
   - { type: boolean, name: callback_promised, description: "Did the agent tell the caller that a person will call them back?" }
+  - { type: boolean, name: callback_requested, description: "Did the caller ask to be called back later, for example because they were busy?" }
+  - { type: string, name: callback_time_requested, description: "The time the caller asked to be called back, as said on the call. Empty if none.", examples: ["around 4 this afternoon"] }
   - { type: string, name: callback_window, description: "How soon the agent said the call-back would come, as said on the call. Empty if none.", examples: ["within 15 minutes"] }
   - { type: boolean, name: transfer_announced, description: "Did the agent say it was transferring or connecting the caller to a person?" }
   - { type: number, name: price_quoted, description: "The highest dollar amount the agent quoted for any service. 0 if no price was said." }

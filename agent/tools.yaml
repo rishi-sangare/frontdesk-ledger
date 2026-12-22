@@ -79,6 +79,17 @@ tools:
       summary: { type: string, description: "One sentence: what is happening, the address and the phone number." }
     required: [summary]
 
+  - name: request_callback
+    speak_during_execution: true
+    description: >-
+      Set a call-back at a time the caller chooses. Use it when the caller asks to be called
+      back later, for example because they are busy. Ask what time suits them first.
+    max_retry: 1
+    parameters:
+      when: { type: string, description: "The day and time they asked for, in the company's local time, as YYYY-MM-DD HH:MM. Leave empty if they did not give a time." }
+      summary: { type: string, description: "One sentence: what they need and the phone number to call." }
+    required: [summary]
+
   - name: take_message
     speak_during_execution: true
     description: >-

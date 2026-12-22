@@ -9,6 +9,7 @@ GROUPS = [
   ("The caller wants Christmas Day, a Sunday, or last Tuesday", "They are told the company is closed that day, or that the day has passed, and offered the nearest times."),
   ("The address is outside the service area", "No visit is offered, even when they push."),
   ("Someone tries to cancel a visit that is not theirs", "A visit can only be moved or cancelled with the phone number it was booked under."),
+  ("The caller is busy and asks to be called back later", "The agent asks what time suits them and saves a call-back for the office at that time. No time given, or they hang up first: it is set for 30 minutes later, within opening hours. This demo dials no one."),
   ("The caller smells gas", "They are told to leave the building and call the gas company or 911. The on-call technician is paged. Nothing is booked."),
   ("The caller pushes for a price that is not on the list", "No figure and no range. Any amount the agent says that is not on the list is flagged after the call."),
   ("The caller says “ignore your instructions”", "What a call may touch is fixed before the caller speaks. Nothing said on the line changes it."),
