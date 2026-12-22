@@ -89,9 +89,10 @@ Arithmetic from the figures above and from public price pages, not from any cust
 
 - A small business that takes 300 minutes of calls a month would cost about $25 to serve on
   the cheapest setup above and about $34 on today's phone setup, plus the number.
-- AI receptionist products list plans that work out at roughly 20 to 50 cents a minute
-  (for example $49 for 250 minutes, or $99 for 200), read from their public pricing pages in
-  December 2026.
+- Public plans for AI receptionist products work out at very roughly 20 to 50 cents a
+  minute (a plan of $49 for 250 minutes is 20 cents; one of $99 for 200 minutes is 50).
+  These are from a quick survey in December 2026, not checked line by line: look again
+  before quoting one.
 - The gap between those two is what pays for everything that is not a call: support, setup,
   failed calls, and the people who call back when the agent cannot help.
 
