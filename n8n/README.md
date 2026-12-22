@@ -13,7 +13,7 @@ and how it fails. None contains a secret: keys live in n8n credentials.
 | `w5-repair.json` | every 10 s | Fixes promises the checker found broken, or hands them to a person |
 | `w6-follow-ups.json` | called by W4 | Three nudges with Wait nodes, stop conditions checked before each |
 | `w7-reminders-digest.json` | every 10 min | Queues visit reminders and the owner's daily digest |
-| `w8-lead-callback.json` | webhook `lead` | "Call me back" form: stores the lead and the consent sentence |
+| `w8-lead-callback.json` | webhook `lead` | "Call me back" form: stores the lead and the consent sentence. The page no longer shows the form; the webhook and its gate test remain |
 | `w9-drift-watch.json` | every 5 min | Compares the calendar with the bookings |
 | `w10-global-error.json` | n8n error trigger | Turns any workflow failure into an incident |
 | `w11-notify.json` | every 20 s | Sends queued owner messages on Telegram |
