@@ -32,8 +32,9 @@ tools:
   - name: book_visit
     speak_during_execution: true
     description: >-
-      Book a visit in a window the caller chose. Only call this after get_open_slots, with a
-      slot_id it returned.
+      Book a visit in a window the caller chose. Call this only when the caller's latest turn
+      confirmed the details you read back. Never call it in the same turn as the read-back
+      question. Use a slot_id that get_open_slots returned on this call.
     max_retry: 1          # safe: the same call and slot always give the same answer
     parameters:
       slot_id: { type: string, description: "The slot_id of the chosen window, exactly as returned by get_open_slots." }

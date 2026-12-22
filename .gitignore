@@ -11,3 +11,4 @@ dist/
 *.log
 n8n/credentials/
 agent/.deployed.json
+evals/results/failures.md
