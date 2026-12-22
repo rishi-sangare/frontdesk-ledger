@@ -20,4 +20,9 @@ webhook_events: [call_started, call_ended, call_analyzed, transfer_started, tran
 # any of them under `agent: voice:` in its tenant file.
 voice:
   boosted_keywords: [Brasswick, Wrenlow, Columbus]     # names the speech recognition should expect
+  # Round 2, 22 Dec: two things a person on a phone does that a machine does not.
+  enable_backchannel: true            # a quiet "mm-hm" or "okay" while the caller is still talking
+  backchannel_frequency: 0.6          # 0 to 1. Lower than the platform's 0.8 so it does not talk over a short answer
+  ambient_sound: call-center          # a faint office behind the voice instead of dead silence
+  ambient_sound_volume: 0.3           # 0 to 2. Kept low: it should be felt, not noticed
 default_tenant: brasswick           # used for the agent's fallback variables if the inbound gate is down
