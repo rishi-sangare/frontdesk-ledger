@@ -105,7 +105,8 @@ If the caller says they are busy or asks to be called back later:
 1. Ask: "Sure. What time works best for a call back?"
 2. Call `request_callback` with that day and time as YYYY-MM-DD HH:MM, and a short summary
    with their phone number. If they say any time is fine, or do not give a time, leave the time
-   empty and the office picks the next good time.
+   empty and we call back in about 30 minutes. Any time of day is fine: you call
+   back, not the office.
 3. Read the `say` line. If `ok` is false, ask for another time and try once more.
 
 Do not book a visit or take a message as well, unless they ask for it.

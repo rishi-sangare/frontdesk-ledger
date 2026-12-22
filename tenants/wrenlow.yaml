@@ -49,7 +49,7 @@ prices:
   - { item: first consultation of one hour, amount: 95, note: taken off your bill if you hire the firm }
 
 callback_minutes: { normal: 120, urgent: 15 }
-callback_default_minutes: 30   # a call-back with no time given: this long after the call, in opening hours
+callback_default_minutes: 30   # a call-back with no time given: this long after the call (AI call-backs run at any hour)
 
 on_call:
   policy: page

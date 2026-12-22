@@ -25,7 +25,7 @@ def ask(db, when, now=NOW, c=None):
 def test_the_time_the_caller_asks_for_is_saved_and_read_back(db):
     r = ask(db, "2026-12-21 16:15")                                  # Monday, 4:15 pm in Columbus
     assert (r["ok"], r["code"]) == (True, "CALLBACK_SET")
-    assert r["say"] == "Got it. Someone from the office will call you back on Monday, December 21st, at 4:15 pm."
+    assert r["say"] == "Got it. We'll call you back on Monday, December 21st, at 4:15 pm."
     assert r["facts"]["time_given"] is True
     [t] = tasks(db)
     assert t["kind"] == "callback_request" and t["due_at"] == dt.datetime(2026, 12, 21, 21, 15, tzinfo=UTC)
@@ -33,15 +33,16 @@ def test_the_time_the_caller_asks_for_is_saved_and_read_back(db):
 
 def test_no_time_given_means_the_default_delay(db):
     r = ask(db, "")
-    assert r["say"] == "No problem. Someone from the office will call you back on Monday, December 21st, at 9:30 am."
+    assert r["say"] == "No problem. We'll call you back on Monday, December 21st, at 9:30 am."
     assert r["facts"]["time_given"] is False
     assert tasks(db)[0]["due_at"] == NOW + dt.timedelta(minutes=30)
 
 
-def test_the_default_moves_to_the_next_opening_time(db):
+def test_the_ai_calls_back_at_any_hour(db):
     late = dt.datetime(2026, 12, 21, 22, 50, tzinfo=UTC)            # Monday 5:50 pm; +30 min is after closing
-    r = ask(db, "", now=late)
-    assert r["say"].endswith("on Tuesday, December 22nd, at 8 am.")
+    assert ask(db, "", now=late)["say"].endswith("on Monday, December 21st, at 6:20 pm.")
+    assert ask(db, "2026-12-27 06:00")["ok"] is True                  # a Sunday, before dawn
+    assert ask(db, "2026-12-25 10:00")["ok"] is True                  # Christmas Day
 
 
 def test_asking_again_moves_it_and_a_retry_changes_nothing(db):
@@ -52,15 +53,17 @@ def test_asking_again_moves_it_and_a_retry_changes_nothing(db):
     assert t["due_at"] == dt.datetime(2026, 12, 22, 15, 0, tzinfo=UTC)
 
 
-def test_times_the_office_cannot_keep_are_refused_and_nothing_is_saved(db):
-    assert ask(db, "2026-12-27 10:00")["code"] == "OFFICE_CLOSED"     # a Sunday
-    assert "It's open Monday to Friday 8 am to 6 pm" in ask(db, "2026-12-27 10:00")["say"]
-    assert ask(db, "2026-12-25 10:00")["code"] == "OFFICE_CLOSED"     # Christmas Day
+def test_times_that_make_no_sense_are_refused_and_nothing_is_saved(db):
     assert ask(db, "2026-12-21 07:00")["code"] == "TIME_PASSED"
     assert ask(db, "2027-02-01 10:00")["code"] == "TOO_FAR"
     assert ask(db, "after lunch")["code"] == "BAD_TIME"
-    assert all(ask(db, w)["ok"] is False for w in ("2026-12-27 10:00", "2026-12-21 07:00"))
     assert tasks(db) == []
+
+
+def test_tasks_for_a_person_keep_to_opening_hours(db):
+    late = dt.datetime(2026, 12, 21, 22, 50, tzinfo=UTC)            # Monday 5:50 pm
+    at = db.execute("SELECT ops.callback_default_at('brasswick', %s) AS a", (late,)).fetchone()["a"]
+    assert at == dt.datetime(2026, 12, 22, 13, 0, tzinfo=UTC)         # Tuesday 8 am, when the office opens
 
 
 def test_a_saved_call_back_is_checked_and_kept(clean):
