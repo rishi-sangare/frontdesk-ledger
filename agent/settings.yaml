@@ -18,5 +18,6 @@ webhook_events: [call_started, call_ended, call_analyzed, transfer_started, tran
 # How the agent sounds and takes turns. Every key under `voice:` is sent to Retell as it is
 # (names and ranges: docs.retellai.com/api-references/create-agent). A company can override
 # any of them under `agent: voice:` in its tenant file.
-voice: {}
+voice:
+  boosted_keywords: [Brasswick, Wrenlow, Columbus]     # names the speech recognition should expect
 default_tenant: brasswick           # used for the agent's fallback variables if the inbound gate is down

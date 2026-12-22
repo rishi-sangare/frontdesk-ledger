@@ -33,6 +33,8 @@ made-up companies. There are no clients and no production traffic here.
 | n8n: repair workflow (W5) and error workflow (W10) | Done, tested end to end |
 | Five faults a visitor can arm on their own call | Done, tested end to end |
 | Public page: call button, fault chooser, live ledger | Done |
+| Latest call panel: each tool as it happens, then the check, then the cost split per minute | Done |
+| Gate for calls that arrive by phone (`/api/v1/inbound-call`): signed, same limits, caller's number not stored | Done, tested with a real SIP call to the agent. No phone number is attached yet |
 | Mirror to a calendar and a sheet (W3), off the call path, with retries | Done, tested against the built-in stand-in. The Google script has not been run yet |
 | Drift watch (W9): calendar compared with bookings every 5 minutes | Done, tested against the stand-in |
 | Owner messages (W11): call summaries, "needs a person", daily digest | Queue done and tested. Telegram delivery not tried: no bot connected yet |
@@ -110,6 +112,9 @@ function and answer. Everything else happens afterwards, from queues in Postgres
 Messages to customers (follow-ups, reminders) are written with status `held_demo` and never
 leave. The phone numbers in a demo are made up.
 
+What a minute of a call costs, line by line, is in [docs/COSTS.md](docs/COSTS.md). A
+checklist for showing the demo to someone live is in [docs/DEMO-DAY.md](docs/DEMO-DAY.md).
+
 The mirror needs no Google account to run: see [docs/MIRROR.md](docs/MIRROR.md). The n8n
 workflows are described one by one in [n8n/README.md](n8n/README.md).
 
@@ -141,7 +146,7 @@ and leaves a message for a person to call back.
 
 ## What the tests show
 
-`make test` runs 105 tests against a real Postgres. Some of them:
+`make test` runs 115 tests against a real Postgres. Some of them:
 
 - Twenty callers ask for the same window at the same moment. There are two crews. Exactly two
   get it, and the other eighteen are each offered two other times in the same answer.
@@ -260,7 +265,7 @@ repair and the evidence together.
 - A fictional company with test calls.
 - Postgres is the booking source of truth. Google Calendar will be a mirror, not the source.
 - One small server, no high availability.
-- The agent deploy script has only been dry-run so far. It has not been run against Retell.
+- The voice was tuned by ear on a handful of calls, not measured.
 
 ## Licence
 
