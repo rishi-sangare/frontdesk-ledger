@@ -4,6 +4,7 @@ So far: a health check, a heartbeat, the first public numbers, and the gate that
 browser calls. The reconciler, call QA and live feed are added on later nights.
 """
 import asyncio
+import base64
 import contextlib
 import datetime as dt
 import hashlib
@@ -26,6 +27,8 @@ from . import reconcile
 HEARTBEAT_SECONDS = 30
 SWEEP_SECONDS = 5
 RETELL_WEB_CALL_URL = "https://api.retellai.com/v3/create-web-call"
+RETELL_REGISTER_URL = "https://api.retellai.com/v2/register-phone-call"
+RETELL_SIP_HOST = "sip.retellai.com"
 log = logging.getLogger("ledger")
 
 pool: AsyncConnectionPool = None
@@ -322,12 +325,12 @@ async def admit_phone_call(tenant_id: str, caller: str, call_id: str | None) -> 
                 or used["everyone"] >= limits.get("calls_per_day", 60)):
             log.warning("phone call turned away: over today's limit for %s", tenant["id"])
             return None
-        await c.execute(
-            "INSERT INTO ledger.web_calls (tenant_id, visitor, outcome, call_id) VALUES (%s, %s, 'started', %s)",
-            (tenant["id"], visitor, call_id))
+        row = await (await c.execute(
+            "INSERT INTO ledger.web_calls (tenant_id, visitor, outcome, call_id) VALUES (%s, %s, 'started', %s) RETURNING id",
+            (tenant["id"], visitor, call_id))).fetchone()
     variables = dict(tenant["config"].get("agent_vars", {}))
     variables["build_hash"] = os.environ.get("BUILD_HASH", "dev")
-    return {"agent_id": agent_id, "variables": variables,
+    return {"agent_id": agent_id, "variables": variables, "row": row["id"],
             "metadata": {"tenant": tenant["id"], "visitor": visitor[:12], "origin": "organic"}}
 
 
@@ -348,6 +351,137 @@ async def inbound_call(request: Request):
         return {"call_inbound": {"reject": True}}
     return {"call_inbound": {"override_agent_id": admitted["agent_id"],
                              "dynamic_variables": admitted["variables"], "metadata": admitted["metadata"]}}
+
+
+# ---------------------------------------------------------------------------------------
+# A phone number without a carrier contract: LiveKit Cloud's free plan includes one US number.
+# A call to it lands in a LiveKit room and LiveKit tells us (a signed webhook). We apply the
+# limits, register the call with the voice platform, and ask LiveKit to dial the platform's
+# SIP address into the same room. The two legs then hear each other. When either leg leaves,
+# the room is closed so the other is hung up. The caller's number is never sent on.
+# Needs LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET; without them this answers 503.
+# ---------------------------------------------------------------------------------------
+
+BRIDGE_IDENTITY = "front-desk"
+bridged: dict = {}          # LiveKit participant sid -> time, so a webhook sent twice dials once
+
+
+def _b64url(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def jwt_sign(claims: dict, secret: str) -> str:
+    head = _b64url(b'{"alg":"HS256","typ":"JWT"}') + "." + _b64url(json.dumps(claims, separators=(",", ":")).encode())
+    return head + "." + _b64url(hmac.new(secret.encode(), head.encode(), hashlib.sha256).digest())
+
+
+def jwt_claims(token: str, secret: str) -> dict | None:
+    """The claims of an HS256 token signed with `secret` and not expired, else None."""
+    try:
+        head, body, sig = token.removeprefix("Bearer ").strip().split(".")
+        expected = _b64url(hmac.new(secret.encode(), f"{head}.{body}".encode(), hashlib.sha256).digest())
+        if not secret or not hmac.compare_digest(expected, sig):
+            return None
+        if json.loads(base64.urlsafe_b64decode(head + "=" * (-len(head) % 4))).get("alg") != "HS256":
+            return None
+        claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+        return claims if float(claims.get("exp", 0)) > time.time() - 30 else None
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def livekit_settings() -> tuple[str, str, str]:
+    url = os.environ.get("LIVEKIT_URL", "").strip().rstrip("/")
+    url = re.sub(r"^ws(s?)://", r"http\1://", url)
+    return url, os.environ.get("LIVEKIT_API_KEY", "").strip(), os.environ.get("LIVEKIT_API_SECRET", "").strip()
+
+
+async def livekit_call(path: str, body: dict, room: str) -> httpx.Response:
+    url, key, secret = livekit_settings()
+    now = int(time.time())
+    token = jwt_sign({"iss": key, "sub": "", "nbf": now - 10, "exp": now + 600,
+                      "video": {"roomCreate": True, "roomAdmin": True, "room": room}, "sip": {"call": True}}, secret)
+    async with httpx.AsyncClient(timeout=10) as http:
+        return await http.post(f"{url}/twirp/{path}", json=body, headers={"Authorization": f"Bearer {token}"})
+
+
+async def register_retell_phone_call(api_key: str, payload: dict) -> httpx.Response:
+    async with httpx.AsyncClient(timeout=10) as http:
+        return await http.post(RETELL_REGISTER_URL, json=payload, headers={"Authorization": f"Bearer {api_key}"})
+
+
+async def close_room(room: str) -> None:
+    with contextlib.suppress(Exception):
+        await livekit_call("livekit.RoomService/DeleteRoom", {"room": room}, room)
+
+
+def e164(number: str | None) -> str:
+    digits = re.sub(r"\D", "", number or "")
+    return "+" + digits if digits else ""
+
+
+@app.post("/api/v1/livekit")
+async def livekit_event(request: Request):
+    url, key, secret = livekit_settings()
+    api_key = os.environ.get("RETELL_API_KEY", "").strip()
+    if not (url and key and secret and api_key):
+        return refuse(503, "phone_off", "The phone bridge is not switched on.")
+    raw = await request.body()
+    claims = jwt_claims(request.headers.get("authorization", ""), secret)
+    digest = base64.b64encode(hashlib.sha256(raw).digest()).decode()
+    if not claims or claims.get("iss") != key or not hmac.compare_digest(str(claims.get("sha256", "")), digest):
+        return refuse(401, "bad_signature", "This request was not signed by the phone bridge.")
+    try:
+        event = json.loads(raw)
+        room, who = (event.get("room") or {}).get("name"), event.get("participant") or {}
+    except (ValueError, AttributeError):
+        return refuse(400, "bad_body", "The request could not be read.")
+    if not room or who.get("kind") != "SIP":
+        return {"ok": True, "did": "nothing"}
+    if event.get("event") == "participant_left":
+        await close_room(room)                     # one side hung up: hang up the other
+        return {"ok": True, "did": "closed"}
+    if event.get("event") != "participant_joined" or who.get("identity") == BRIDGE_IDENTITY:
+        return {"ok": True, "did": "nothing"}
+    for sid in [k for k, at in bridged.items() if at < time.time() - 3600]:
+        bridged.pop(sid, None)
+    if who.get("sid") in bridged:
+        return {"ok": True, "did": "already"}
+    bridged[who.get("sid")] = time.time()
+
+    attrs = who.get("attributes") or {}
+    dialled = e164(attrs.get("sip.trunkPhoneNumber"))
+    admitted = await admit_phone_call(tenant_for_number(dialled), e164(attrs.get("sip.phoneNumber")), None)
+    if admitted is None:
+        await close_room(room)
+        return {"ok": True, "did": "turned_away"}
+    try:
+        r = await register_retell_phone_call(api_key, {
+            "agent_id": admitted["agent_id"], "direction": "inbound", **({"to_number": dialled} if dialled else {}),
+            "metadata": admitted["metadata"], "retell_llm_dynamic_variables": admitted["variables"]})
+        call_id = r.json().get("call_id") if r.status_code < 300 else None
+        status = r.status_code
+    except Exception:
+        log.exception("could not reach the voice platform")
+        call_id, status = None, 0
+    joined = None
+    if call_id:
+        with contextlib.suppress(Exception):
+            joined = await livekit_call("livekit.SIP/CreateSIPParticipant", {
+                "trunk": {"hostname": RETELL_SIP_HOST, "transport": "SIP_TRANSPORT_TCP"},
+                "sip_call_to": call_id, "sip_number": dialled or "+10000000000", "room_name": room,
+                "participant_identity": BRIDGE_IDENTITY, "participant_name": "Front desk",
+                "krisp_enabled": False, "wait_until_answered": False}, room)
+    ok = joined is not None and joined.status_code < 300
+    async with pool.connection() as c:
+        await c.execute("UPDATE ledger.web_calls SET call_id = %s, outcome = %s WHERE id = %s",
+                        (call_id, "started" if ok else f"failed_{status if not call_id else 'bridge'}", admitted["row"]))
+    if not ok:
+        log.warning("phone bridge failed: platform %s, bridge %s", status,
+                    joined.text[:300] if joined is not None else "no answer")
+        await close_room(room)
+        return {"ok": True, "did": "failed"}
+    return {"ok": True, "did": "bridged", "call_id": call_id}
 
 
 # ---------------------------------------------------------------------------------------

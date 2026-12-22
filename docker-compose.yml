@@ -66,6 +66,10 @@ services:
       BUILD_HASH: ${BUILD_HASH:-dev}
       # company=+1number pairs: the phone number each demo company answers on, if it has one.
       PHONE_NUMBERS: ${PHONE_NUMBERS:-}
+      # Optional: a free US number through LiveKit Cloud, bridged to the agent. See docs/PHONE.md.
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
       # The mirror. Empty MIRROR_URL means the built-in stand-in is used.
       MIRROR_SECRET: ${MIRROR_SECRET:-}
       MIRROR_URL: ${MIRROR_URL:-}

@@ -263,3 +263,85 @@ def test_the_dialled_number_picks_the_company(client, wrenlow, monkeypatch):
     law = inbound(client, to="+16145550101").json()["call_inbound"]
     assert law["override_agent_id"] == "agent_law" and law["metadata"]["tenant"] == "wrenlow"
     assert inbound(client, to="+16145550100", caller="+16145550150").json()["call_inbound"]["metadata"]["tenant"] == TENANT
+
+
+# ---------------------------------------------------------------- the free phone number (LiveKit room, bridged to the agent)
+
+@pytest.fixture()
+def bridge(client, monkeypatch):
+    monkeypatch.setenv("LIVEKIT_URL", "wss://demo.livekit.test")
+    monkeypatch.setenv("LIVEKIT_API_KEY", "lk_key")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "lk_secret")
+    monkeypatch.setenv("PHONE_NUMBERS", "brasswick=+14155550100")
+    main.bridged.clear()
+    client.registered, client.livekit = [], []
+
+    async def register(api_key, payload):
+        client.registered.append(payload)
+        return httpx.Response(201, json={"call_id": f"call_reg_{len(client.registered)}", "call_status": "registered"})
+
+    async def livekit(path, body, room):
+        client.livekit.append((path, body, room))
+        return httpx.Response(200, json={})
+
+    monkeypatch.setattr(main, "register_retell_phone_call", register)
+    monkeypatch.setattr(main, "livekit_call", livekit)
+    return client
+
+
+def livekit_event(client, event="participant_joined", identity="sip_+15105550142", sid="PA_1", secret="lk_secret", kind="SIP"):
+    import base64, hashlib, json, time
+    raw = json.dumps({"event": event, "room": {"name": "call_+15105550142_AbCd"}, "participant": {
+        "sid": sid, "identity": identity, "kind": kind, "attributes": {
+            "sip.phoneNumber": "+15105550142", "sip.trunkPhoneNumber": "+14155550100", "sip.callStatus": "ringing"}}})
+    token = main.jwt_sign({"iss": "lk_key", "exp": int(time.time()) + 300,
+                           "sha256": base64.b64encode(hashlib.sha256(raw.encode()).digest()).decode()}, secret)
+    return client.post("/api/v1/livekit", content=raw, headers={"Authorization": token, "Content-Type": "application/webhook+json"})
+
+
+def test_a_call_to_the_free_number_is_registered_and_joined_to_the_agent(bridge, db):
+    r = livekit_event(bridge)
+    assert r.status_code == 200 and r.json() == {"ok": True, "did": "bridged", "call_id": "call_reg_1"}
+    sent = bridge.registered[0]
+    assert sent["agent_id"] == "agent_test" and sent["metadata"]["tenant"] == TENANT and sent["direction"] == "inbound"
+    assert sent["retell_llm_dynamic_variables"]["company_name"] == "Brasswick Plumbing & Heating"
+    path, body, room = bridge.livekit[0]
+    assert path == "livekit.SIP/CreateSIPParticipant" and room == "call_+15105550142_AbCd"
+    assert body["trunk"] == {"hostname": "sip.retellai.com", "transport": "SIP_TRANSPORT_TCP"}
+    assert body["sip_call_to"] == "call_reg_1" and body["room_name"] == room
+    # The caller's number is not passed on to the voice platform: not in what is registered,
+    # and the SIP leg is dialled from the company's own number.
+    assert "5105550142" not in str(sent) and body["sip_number"] == "+14155550100"
+    row = db.execute("SELECT * FROM ledger.web_calls").fetchone()
+    assert row["call_id"] == "call_reg_1" and row["outcome"] == "started" and "5105550142" not in str(row)
+
+
+def test_the_bridge_dials_once_and_ignores_its_own_leg(bridge):
+    assert livekit_event(bridge).json()["did"] == "bridged"
+    assert livekit_event(bridge).json()["did"] == "already"            # the same webhook delivered again
+    assert livekit_event(bridge, identity="front-desk", sid="PA_2").json()["did"] == "nothing"
+    assert livekit_event(bridge, kind="STANDARD", sid="PA_3").json()["did"] == "nothing"
+    assert len(bridge.registered) == 1 and len(bridge.livekit) == 1
+
+
+def test_when_one_side_hangs_up_the_room_is_closed(bridge):
+    livekit_event(bridge)
+    assert livekit_event(bridge, event="participant_left").json()["did"] == "closed"
+    assert bridge.livekit[-1][0] == "livekit.RoomService/DeleteRoom" and bridge.livekit[-1][1] == {"room": "call_+15105550142_AbCd"}
+
+
+def test_the_bridge_refuses_unsigned_events_and_is_off_without_its_keys(bridge, monkeypatch):
+    assert livekit_event(bridge, secret="someone-elses").status_code == 401
+    assert bridge.post("/api/v1/livekit", json={"event": "participant_joined"}).status_code == 401
+    assert bridge.registered == []
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "")
+    assert livekit_event(bridge).status_code == 503
+
+
+def test_a_call_the_platform_will_not_take_is_hung_up_and_not_counted(bridge, db, monkeypatch):
+    async def broke(api_key, payload):
+        return httpx.Response(402, json={"message": "payment required"})
+    monkeypatch.setattr(main, "register_retell_phone_call", broke)
+    assert livekit_event(bridge).json()["did"] == "failed"
+    assert bridge.livekit[-1][0] == "livekit.RoomService/DeleteRoom"
+    assert db.execute("SELECT outcome FROM ledger.web_calls").fetchone()["outcome"] == "failed_402"

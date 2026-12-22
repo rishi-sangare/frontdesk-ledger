@@ -146,7 +146,7 @@ and leaves a message for a person to call back.
 
 ## What the tests show
 
-`make test` runs 115 tests against a real Postgres. Some of them:
+`make test` runs 120 tests against a real Postgres. Some of them:
 
 - Twenty callers ask for the same window at the same moment. There are two crews. Exactly two
   get it, and the other eighteen are each offered two other times in the same answer.
@@ -197,8 +197,10 @@ The path is three steps on purpose. A caller is waiting while it runs. If the da
 function fails, the agent gets a sentence offering a call-back and a person gets a task. It
 never gets an error page.
 
-The demo is called from a browser, not a phone. Buying a phone number needs a payment card.
-The browser call uses the same agent, the same tools and the same checks.
+The demo is called from a browser. A phone number can be put in front of the same agent in
+three ways, one of them free and without a card: see [docs/PHONE.md](docs/PHONE.md). The
+gate that phone calls pass through has been tested with a real SIP call, not yet from a
+handset.
 
 ## Run it
 
@@ -265,7 +267,7 @@ repair and the evidence together.
 - A fictional company with test calls.
 - Postgres is the booking source of truth. Google Calendar will be a mirror, not the source.
 - One small server, no high availability.
-- The voice was tuned by ear on a handful of calls, not measured.
+- How human the voice sounds has not been measured. Any tuning is by ear, on a handful of calls.
 
 ## Licence
 
