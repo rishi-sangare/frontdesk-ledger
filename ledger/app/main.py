@@ -11,6 +11,8 @@ import json
 import hmac
 import logging
 import os
+import re
+import time
 
 import httpx
 from fastapi import FastAPI, Request
@@ -151,14 +153,19 @@ def refuse(status: int, error: str, message: str) -> JSONResponse:
     return JSONResponse({"error": error, "message": message}, status_code=status)
 
 
+def day_hash(who: str) -> str:
+    """A hash that is the same for one caller for one day. What it was made from is not kept."""
+    day = dt.datetime.now(dt.timezone.utc).date().isoformat()
+    salt = os.environ.get("VISITOR_SALT") or os.environ["LEDGER_DATABASE_URL"]
+    return hashlib.sha256(f"{day}|{who}|{salt}".encode()).hexdigest()[:24]
+
+
 def visitor_id(request: Request) -> str:
-    """A hash that is the same for one connection for one day. The address itself is not kept."""
+    """One connection for one day. The address itself is not kept."""
     ip = (request.headers.get("cf-connecting-ip")
           or request.headers.get("x-forwarded-for", "").split(",")[0].strip()
           or (request.client.host if request.client else "unknown"))
-    day = dt.datetime.now(dt.timezone.utc).date().isoformat()
-    salt = os.environ.get("VISITOR_SALT") or os.environ["LEDGER_DATABASE_URL"]
-    return hashlib.sha256(f"{day}|{ip}|{salt}".encode()).hexdigest()[:24]
+    return day_hash(ip)
 
 
 async def create_retell_web_call(api_key: str, payload: dict) -> httpx.Response:
@@ -176,6 +183,13 @@ def agent_for(tenant: str) -> str:
     if tenant == os.environ.get("DEFAULT_TENANT", "brasswick"):
         return os.environ.get("RETELL_AGENT_ID", "").strip()
     return ""
+
+
+def phone_for(tenant: str) -> str | None:
+    """PHONE_NUMBERS is "company=+16145550100,company=+1...": the number a caller dials for
+    each demo company, if it has one. Shown on the page; nothing else reads it."""
+    numbers = dict(pair.split("=", 1) for pair in os.environ.get("PHONE_NUMBERS", "").split(",") if "=" in pair)
+    return numbers.get(tenant, "").strip() or None
 
 
 @app.post("/api/v1/web-call")
@@ -265,6 +279,78 @@ async def web_call(body: WebCallRequest, request: Request):
 
 
 # ---------------------------------------------------------------------------------------
+# Phone calls. When a call arrives on a company's number, the voice platform asks here
+# before it answers. The same limits as browser calls are applied, and the answer says which
+# agent takes the call and which company facts it gets. The caller's number is used once,
+# to count calls per caller per day, and only a hash of it is kept.
+# ---------------------------------------------------------------------------------------
+
+def signed_by_retell(raw: bytes, header: str, key: str) -> bool:
+    """X-Retell-Signature is "v=<ms timestamp>,d=<hex>": HMAC-SHA256 of the raw body followed
+    by the timestamp, with the API key as the secret. Older than five minutes is refused."""
+    m = re.fullmatch(r"v=(\d+),d=([0-9a-f]{64})", header or "")
+    if not m or not key or abs(time.time() * 1000 - int(m[1])) > 5 * 60 * 1000:
+        return False
+    expected = hmac.new(key.encode(), raw + m[1].encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, m[2])
+
+
+def tenant_for_number(number: str | None) -> str:
+    """Which company a dialled number belongs to (PHONE_NUMBERS), else the first company."""
+    for pair in os.environ.get("PHONE_NUMBERS", "").split(","):
+        tenant, _, listed = pair.partition("=")
+        if number and listed.strip() == number.strip():
+            return tenant.strip()
+    return os.environ.get("DEFAULT_TENANT", "brasswick")
+
+
+async def admit_phone_call(tenant_id: str, caller: str, call_id: str | None) -> dict | None:
+    """Count the call against the limits. Returns what the agent needs, or None to turn it away."""
+    visitor = day_hash("phone|" + (caller or "unknown"))
+    async with pool.connection() as c:
+        tenant = await (await c.execute(
+            "SELECT id, name, config FROM ops.tenants WHERE id = %s", (tenant_id,))).fetchone()
+        agent_id = agent_for(tenant["id"]) if tenant else ""
+        if not agent_id:
+            return None
+        limits = tenant["config"].get("limits", {})
+        used = await (await c.execute(
+            "SELECT count(*) FILTER (WHERE visitor = %s) AS mine, count(*) AS everyone "
+            "FROM ledger.web_calls WHERE outcome = 'started' AND created_at >= date_trunc('day', now())",
+            (visitor,))).fetchone()
+        if (used["mine"] >= limits.get("calls_per_caller_per_day", 3)
+                or used["everyone"] >= limits.get("calls_per_day", 60)):
+            log.warning("phone call turned away: over today's limit for %s", tenant["id"])
+            return None
+        await c.execute(
+            "INSERT INTO ledger.web_calls (tenant_id, visitor, outcome, call_id) VALUES (%s, %s, 'started', %s)",
+            (tenant["id"], visitor, call_id))
+    variables = dict(tenant["config"].get("agent_vars", {}))
+    variables["build_hash"] = os.environ.get("BUILD_HASH", "dev")
+    return {"agent_id": agent_id, "variables": variables,
+            "metadata": {"tenant": tenant["id"], "visitor": visitor[:12], "origin": "organic"}}
+
+
+@app.post("/api/v1/inbound-call")
+async def inbound_call(request: Request):
+    """The voice platform's inbound webhook for a number it holds."""
+    raw = await request.body()
+    if not signed_by_retell(raw, request.headers.get("x-retell-signature", ""),
+                            os.environ.get("RETELL_API_KEY", "").strip()):
+        return refuse(401, "bad_signature", "This request was not signed by the voice platform.")
+    try:
+        inbound = json.loads(raw).get("call_inbound") or {}
+    except (ValueError, AttributeError):
+        return refuse(400, "bad_body", "The request could not be read.")
+    admitted = await admit_phone_call(tenant_for_number(inbound.get("to_number")),
+                                      str(inbound.get("from_number") or ""), inbound.get("call_id"))
+    if admitted is None:
+        return {"call_inbound": {"reject": True}}
+    return {"call_inbound": {"override_agent_id": admitted["agent_id"],
+                             "dynamic_variables": admitted["variables"], "metadata": admitted["metadata"]}}
+
+
+# ---------------------------------------------------------------------------------------
 # The public feed. Nothing here identifies a caller: no names, no phone numbers, no address,
 # no transcript. Booking references and time windows are shown, because they are the claims.
 # ---------------------------------------------------------------------------------------
@@ -275,8 +361,14 @@ async def faults():
 
 
 CALLS_SQL = """
-SELECT c.call_id, c.tenant_id, c.channel, c.origin, c.fault, c.started_at, c.ended_at, c.created_at,
+SELECT c.call_id, c.tenant_id, (SELECT t.name FROM ops.tenants t WHERE t.id = c.tenant_id) AS company,
+       c.channel, c.origin, c.fault, c.started_at, c.ended_at, c.created_at,
        c.duration_ms, c.disconnection_reason, c.cost_cents, c.build_hash,
+       -- what the voice platform says it charged, line by line, from the last event that carried it
+       (SELECT e.payload #> '{call_cost,product_costs}' FROM ops.call_events e
+        WHERE e.call_id = c.call_id AND e.event IN ('call_ended', 'call_analyzed')
+          AND jsonb_typeof(e.payload #> '{call_cost,product_costs}') = 'array'
+        ORDER BY e.id DESC LIMIT 1) AS cost_parts,
        c.latency #>> '{e2e,p50}' AS e2e_p50, c.extraction ->> 'call_outcome' AS outcome,
        EXISTS (SELECT 1 FROM ledger.reconcile_runs r WHERE r.call_id = c.call_id AND r.ended_at IS NOT NULL
                AND r.error IS NULL) AS checked,
@@ -305,6 +397,19 @@ LIMIT %(limit)s
 """
 
 
+def cost_parts(raw) -> list:
+    """Retell's own cost lines for one call: [{product, cents, cents_per_minute}]. Its unit
+    price is in cents per second."""
+    out = []
+    for p in raw or []:
+        try:
+            out.append({"product": str(p["product"]), "cents": round(float(p["cost"]), 2),
+                        "cents_per_minute": round(float(p["unit_price"]) * 60, 2)})
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
 @app.get("/api/v1/calls")
 async def calls(limit: int = 25, origin: str | None = None):
     limit = max(1, min(limit, 100))
@@ -315,6 +420,7 @@ async def calls(limit: int = 25, origin: str | None = None):
     for r in rows:
         r["e2e_p50"] = round(float(r["e2e_p50"])) if r["e2e_p50"] else None
         r["cost_cents"] = float(r["cost_cents"]) if r["cost_cents"] is not None else None
+        r["cost_parts"] = cost_parts(r["cost_parts"])
     return {"calls": rows}
 
 
@@ -394,11 +500,13 @@ async def companies():
     async with pool.connection() as c:
         rows = await (await c.execute(
             "SELECT id, name, chaos, config->'services' AS services, config->>'demo_notice' AS demo_notice, "
-            "config->>'page_hint' AS hint FROM ops.tenants ORDER BY (id <> %s), id",
+            "config->>'page_hint' AS hint, config->'limits' AS limits FROM ops.tenants ORDER BY (id <> %s), id",
             (os.environ.get("DEFAULT_TENANT", "brasswick"),))).fetchall()
     has_key = bool(os.environ.get("RETELL_API_KEY", "").strip())
     return [{"id": r["id"], "name": r["name"], "services": r["services"], "demo_notice": r["demo_notice"],
-             "hint": r["hint"], "faults": r["chaos"], "calls_on": has_key and bool(agent_for(r["id"]))} for r in rows]
+             "hint": r["hint"], "faults": r["chaos"], "calls_on": has_key and bool(agent_for(r["id"])),
+             "phone": phone_for(r["id"]), "max_call_seconds": (r["limits"] or {}).get("max_call_seconds", 240),
+             "calls_per_caller_per_day": (r["limits"] or {}).get("calls_per_caller_per_day", 3)} for r in rows]
 
 
 # ---------------------------------------------------------------------------------------

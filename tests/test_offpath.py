@@ -302,3 +302,15 @@ def test_a_real_call_keeps_its_fault_label_when_the_event_arrives_before_any_too
     body["call"].update(call_id="call_made_up_fault", metadata={**meta, "fault": "drop_tables"})
     off.execute("SELECT ops.on_call_event(%s::jsonb)", (json.dumps(body),))
     assert off.execute("SELECT fault FROM ops.calls WHERE call_id = 'call_made_up_fault'").fetchone()["fault"] is None
+
+
+def test_a_phone_callers_number_is_not_stored(off):
+    body = {"event": "call_ended", "call": {
+        "call_id": "call_phone_ev", "call_type": "phone_call", "direction": "inbound", "metadata": {"tenant": TENANT},
+        "from_number": "+16145550142", "to_number": "+16145550100", "custom_sip_headers": {"X-Caller": "6145550142"},
+        "start_timestamp": 1797861600000, "end_timestamp": 1797861690000, "duration_ms": 90000}}
+    assert off.execute("SELECT ops.on_call_event(%s::jsonb) AS r", (json.dumps(body),)).fetchone()["r"]["stored"] is True
+    row = off.execute("SELECT * FROM ops.calls WHERE call_id = 'call_phone_ev'").fetchone()
+    assert row["channel"] == "phone" and row["caller_last2"] == "42"
+    payload = off.execute("SELECT payload FROM ops.call_events WHERE call_id = 'call_phone_ev'").fetchone()["payload"]
+    assert "6145550142" not in json.dumps(payload) and payload["to_number"] == "+16145550100"

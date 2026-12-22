@@ -64,6 +64,8 @@ services:
       RETELL_AGENT_ID: ${RETELL_AGENT_ID:-}
       RETELL_AGENTS: ${RETELL_AGENTS:-}            # company=agent_id pairs, written by make agent-deploy
       BUILD_HASH: ${BUILD_HASH:-dev}
+      # company=+1number pairs: the phone number each demo company answers on, if it has one.
+      PHONE_NUMBERS: ${PHONE_NUMBERS:-}
       # The mirror. Empty MIRROR_URL means the built-in stand-in is used.
       MIRROR_SECRET: ${MIRROR_SECRET:-}
       MIRROR_URL: ${MIRROR_URL:-}

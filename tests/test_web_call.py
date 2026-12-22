@@ -179,3 +179,85 @@ def test_standin_mirror_needs_the_secret_and_reads_back(client, db, monkeypatch)
     gone = client.post("/standin-mirror?secret=s3cret-for-tests", json={**row, "action": "delete"}).json()
     assert gone["readback"] == {"ref": "BW1042", "status": "cancelled"}
     assert client.post("/standin-mirror?secret=s3cret-for-tests", json={"action": "list", "tenant": TENANT}).json()["calendar"] == []
+
+
+# ---------------------------------------------------------------- what the page shows about a call and a company
+
+def test_feed_shows_the_cost_lines_the_voice_platform_reported(client, db):
+    from test_dispatch import call, dispatch
+    dispatch(db, "check_service_area", {"zip": "43215"}, call("call_cost_1"))
+    cost = {"combined_cost": 16.974, "total_duration_seconds": 123, "product_costs": [
+        {"product": "retell_voice_engine", "unit_price": 0.0916667, "cost": 11.2750041},
+        {"product": "platform_tts", "unit_price": 0.025, "cost": 3.075},
+        {"product": "gpt_4_1_mini", "unit_price": 0.0213333, "cost": 2.6239959}]}
+    db.execute("SELECT ops.call_event(%s)", (main.json.dumps({"event": "call_ended", "call": {
+        "call_id": "call_cost_1", "metadata": {"tenant": TENANT}, "duration_ms": 122901, "call_cost": cost}}),))
+    row = next(c for c in client.get("/api/v1/calls").json()["calls"] if c["call_id"] == "call_cost_1")
+    assert row["company"] == "Brasswick Plumbing & Heating" and row["cost_cents"] == 16.974
+    assert row["cost_parts"] == [
+        {"product": "retell_voice_engine", "cents": 11.28, "cents_per_minute": 5.5},
+        {"product": "platform_tts", "cents": 3.08, "cents_per_minute": 1.5},
+        {"product": "gpt_4_1_mini", "cents": 2.62, "cents_per_minute": 1.28}]
+    assert "from_number" not in str(row)
+
+
+def test_a_call_with_no_cost_yet_has_no_cost_lines(client, db):
+    from test_dispatch import call, dispatch
+    dispatch(db, "check_service_area", {"zip": "43215"}, call("call_cost_2"))
+    row = next(c for c in client.get("/api/v1/calls").json()["calls"] if c["call_id"] == "call_cost_2")
+    assert row["cost_cents"] is None and row["cost_parts"] == []
+
+
+def test_companies_say_their_limits_and_phone_number_if_they_have_one(client, monkeypatch):
+    c = client.get("/api/v1/companies").json()[0]
+    assert c["phone"] is None and c["max_call_seconds"] >= 60 and c["calls_per_caller_per_day"] >= 1
+    monkeypatch.setenv("PHONE_NUMBERS", "brasswick=+16145550100")
+    assert client.get("/api/v1/companies").json()[0]["phone"] == "+16145550100"
+
+
+# ---------------------------------------------------------------- calls that arrive by phone
+
+def inbound(client, caller="+16145550142", to="+16145550100", key="key_test_only", age_ms=0, call_id="call_phone_1"):
+    import hashlib, hmac, json, time
+    raw = json.dumps({"event": "call_inbound", "call_inbound": {"call_id": call_id, "from_number": caller, "to_number": to}})
+    ts = str(int(time.time() * 1000) - age_ms)
+    sig = hmac.new(key.encode(), (raw + ts).encode(), hashlib.sha256).hexdigest()
+    return client.post("/api/v1/inbound-call", content=raw,
+                       headers={"X-Retell-Signature": f"v={ts},d={sig}", "Content-Type": "application/json"})
+
+
+def test_a_phone_call_gets_the_company_facts_and_is_counted(client, db):
+    r = inbound(client)
+    assert r.status_code == 200
+    answer = r.json()["call_inbound"]
+    assert answer["override_agent_id"] == "agent_test"
+    assert answer["metadata"]["tenant"] == TENANT and answer["metadata"]["origin"] == "organic"
+    v = answer["dynamic_variables"]
+    assert v["company_name"] == "Brasswick Plumbing & Heating" and v["tenant_id"] == TENANT
+    assert all(isinstance(x, str) for x in v.values())
+    row = db.execute("SELECT * FROM ledger.web_calls").fetchone()
+    assert row["call_id"] == "call_phone_1" and row["outcome"] == "started"
+    assert "6145550142" not in str(row) and "6145550142" not in r.text         # the caller's number is not kept
+
+
+def test_an_unsigned_or_stale_phone_webhook_is_refused(client, db):
+    assert inbound(client, key="another-key").status_code == 401
+    assert inbound(client, age_ms=10 * 60 * 1000).status_code == 401
+    assert client.post("/api/v1/inbound-call", json={"call_inbound": {}}).status_code == 401
+    assert db.execute("SELECT count(*) AS n FROM ledger.web_calls").fetchone()["n"] == 0
+
+
+def test_phone_calls_share_the_limits(client, db):
+    per_caller = db.execute("SELECT (config#>>'{limits,calls_per_caller_per_day}')::int AS n FROM ops.tenants WHERE id = %s",
+                            (TENANT,)).fetchone()["n"]
+    answers = [inbound(client, call_id=f"call_p{i}").json()["call_inbound"] for i in range(per_caller + 1)]
+    assert all("override_agent_id" in a for a in answers[:per_caller]) and answers[-1] == {"reject": True}
+    assert "override_agent_id" in inbound(client, caller="+16145550143").json()["call_inbound"]      # someone else still gets through
+
+
+def test_the_dialled_number_picks_the_company(client, wrenlow, monkeypatch):
+    monkeypatch.setenv("RETELL_AGENTS", "brasswick=agent_test,wrenlow=agent_law")
+    monkeypatch.setenv("PHONE_NUMBERS", "brasswick=+16145550100,wrenlow=+16145550101")
+    law = inbound(client, to="+16145550101").json()["call_inbound"]
+    assert law["override_agent_id"] == "agent_law" and law["metadata"]["tenant"] == "wrenlow"
+    assert inbound(client, to="+16145550100", caller="+16145550150").json()["call_inbound"]["metadata"]["tenant"] == TENANT
