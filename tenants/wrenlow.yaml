@@ -53,9 +53,9 @@ emergencies:
     If you are in danger right now, hang up and call 911. I can't help with that on this line.
 
 limits:
-  calls_per_caller_per_day: 6
+  calls_per_caller_per_day: 10
   calls_per_day: 60
-  daily_budget_usd: 5
+  daily_budget_usd: 8
   max_call_seconds: 480
 
 agent:

@@ -257,6 +257,44 @@ def test_phone_calls_share_the_limits(client, db):
     assert "override_agent_id" in inbound(client, caller="+16145550143").json()["call_inbound"]      # someone else still gets through
 
 
+def test_callers_who_withhold_their_number_share_one_allowance(client, db):
+    per_caller = db.execute("SELECT (config#>>'{limits,calls_per_caller_per_day}')::int AS n FROM ops.tenants WHERE id = %s",
+                            (TENANT,)).fetchone()["n"]
+    hidden = ["", "anonymous", "Restricted", "+1"]              # what carriers send when there is no number
+    answers = [inbound(client, caller=hidden[i % len(hidden)], call_id=f"call_h{i}").json()["call_inbound"]
+               for i in range(per_caller + 1)]
+    assert all("override_agent_id" in a for a in answers[:per_caller]) and answers[-1] == {"reject": True}
+    assert "override_agent_id" in inbound(client, call_id="call_shown").json()["call_inbound"]   # a caller who shows a number is unaffected
+
+
+def spend_today(db, dollars):
+    """A finished call that the voice platform charged this much for."""
+    from test_dispatch import call, dispatch
+    dispatch(db, "check_service_area", {"zip": "43215"}, call("call_spent"))
+    db.execute("UPDATE ops.calls SET cost_cents = %s, started_at = now() WHERE call_id = 'call_spent'", (dollars * 100,))
+
+
+def test_the_daily_budget_closes_the_line_for_browser_and_phone(client, db):
+    budget = db.execute("SELECT (config#>>'{limits,daily_budget_usd}')::numeric AS n FROM ops.tenants WHERE id = %s",
+                        (TENANT,)).fetchone()["n"]
+    spend_today(db, float(budget) - 0.01)
+    assert start(client).status_code == 200 and "override_agent_id" in inbound(client).json()["call_inbound"]
+    assert client.get("/api/v1/companies").json()[0]["resting"] is None
+    spend_today(db, float(budget))
+    r = start(client, ip="203.0.113.8")
+    assert r.status_code == 429 and r.json()["error"] == "daily_budget"
+    assert inbound(client, caller="+16145550150", call_id="call_late").json()["call_inbound"] == {"reject": True}
+    assert "budget" in client.get("/api/v1/companies").json()[0]["resting"]
+    assert len(client.sent) == 1                                 # nothing reached the voice platform after the cap
+
+
+def test_yesterdays_spending_does_not_count(client, db):
+    spend_today(db, 1000)
+    db.execute("UPDATE ops.calls SET started_at = now() - interval '2 days', created_at = now() - interval '2 days' "
+               "WHERE call_id = 'call_spent'")
+    assert start(client).status_code == 200
+
+
 def test_the_dialled_number_picks_the_company(client, wrenlow, monkeypatch):
     monkeypatch.setenv("RETELL_AGENTS", "brasswick=agent_test,wrenlow=agent_law")
     monkeypatch.setenv("PHONE_NUMBERS", "brasswick=+16145550100,wrenlow=+16145550101")

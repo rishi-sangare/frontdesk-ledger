@@ -270,7 +270,10 @@
   },
   "settings": {
     "executionOrder": "v1",
-    "errorWorkflow": "fdlW10Error"
+    "errorWorkflow": "fdlW10Error",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
   },
   "pinData": {},
   "meta": {

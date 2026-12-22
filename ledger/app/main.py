@@ -195,6 +195,36 @@ def phone_for(tenant: str) -> str | None:
     return numbers.get(tenant, "").strip() or None
 
 
+USED_TODAY_SQL = """
+SELECT count(*) FILTER (WHERE visitor = %s) AS mine, count(*) AS everyone,
+       (SELECT coalesce(sum(cost_cents), 0) FROM ops.calls
+        WHERE coalesce(started_at, created_at) >= date_trunc('day', now())) AS spent_cents
+FROM ledger.web_calls WHERE outcome = 'started' AND created_at >= date_trunc('day', now())
+"""
+
+
+async def line_closed(c, limits: dict, visitor: str | None = None) -> str | None:
+    """Why a new call may not start now: visitor_limit, daily_limit or daily_budget. None if it may.
+    The budget is what the voice platform has charged for today's calls so far, so it trails
+    a call that is still running by that call's cost."""
+    used = await (await c.execute(USED_TODAY_SQL, (visitor,))).fetchone()
+    if visitor is not None and used["mine"] >= limits.get("calls_per_caller_per_day", 3):
+        return "visitor_limit"
+    if used["everyone"] >= limits.get("calls_per_day", 60):
+        return "daily_limit"
+    budget = limits.get("daily_budget_usd")
+    if budget is not None and float(used["spent_cents"]) >= float(budget) * 100:
+        return "daily_budget"
+    return None
+
+
+CLOSED_MESSAGE = {
+    "visitor_limit": "You have used today's test calls from this connection. Try again tomorrow.",
+    "daily_limit": "The demo line has reached today's call limit. It opens again tomorrow.",
+    "daily_budget": "The demo line has used today's budget. It opens again tomorrow.",
+}
+
+
 @app.post("/api/v1/web-call")
 async def web_call(body: WebCallRequest, request: Request):
     api_key = os.environ.get("RETELL_API_KEY", "").strip()
@@ -222,16 +252,9 @@ async def web_call(body: WebCallRequest, request: Request):
                 (body.lead, tenant["id"]))).fetchone()
             if lead is None:
                 return refuse(400, "unknown_lead", "That call-back request has expired. Send the form again.")
-        used = await (await c.execute(
-            "SELECT count(*) FILTER (WHERE visitor = %s) AS mine, count(*) AS everyone "
-            "FROM ledger.web_calls WHERE outcome = 'started' AND created_at >= date_trunc('day', now())",
-            (visitor,))).fetchone()
-        if used["mine"] >= limits.get("calls_per_caller_per_day", 3):
-            return refuse(429, "visitor_limit",
-                          "You have used today's test calls from this connection. Try again tomorrow.")
-        if used["everyone"] >= limits.get("calls_per_day", 60):
-            return refuse(429, "daily_limit",
-                          "The demo line has reached today's call limit. It opens again tomorrow.")
+        closed = await line_closed(c, limits, visitor)
+        if closed:
+            return refuse(429, closed, CLOSED_MESSAGE[closed])
         # Count the call before it is created, so two clicks at once cannot both slip under a limit.
         row = await (await c.execute(
             "INSERT INTO ledger.web_calls (tenant_id, visitor, outcome, lead) VALUES (%s, %s, 'started', %s) RETURNING id",
@@ -309,7 +332,9 @@ def tenant_for_number(number: str | None) -> str:
 
 async def admit_phone_call(tenant_id: str, caller: str, call_id: str | None) -> dict | None:
     """Count the call against the limits. Returns what the agent needs, or None to turn it away."""
-    visitor = day_hash("phone|" + (caller or "unknown"))
+    # A withheld or malformed number cannot be told apart from the next one, so every such
+    # caller shares one day's allowance instead of each getting a fresh one.
+    visitor = day_hash("phone|" + (caller if re.fullmatch(r"\+\d{7,15}", caller or "") else "withheld"))
     async with pool.connection() as c:
         tenant = await (await c.execute(
             "SELECT id, name, config FROM ops.tenants WHERE id = %s", (tenant_id,))).fetchone()
@@ -317,13 +342,9 @@ async def admit_phone_call(tenant_id: str, caller: str, call_id: str | None) -> 
         if not agent_id:
             return None
         limits = tenant["config"].get("limits", {})
-        used = await (await c.execute(
-            "SELECT count(*) FILTER (WHERE visitor = %s) AS mine, count(*) AS everyone "
-            "FROM ledger.web_calls WHERE outcome = 'started' AND created_at >= date_trunc('day', now())",
-            (visitor,))).fetchone()
-        if (used["mine"] >= limits.get("calls_per_caller_per_day", 3)
-                or used["everyone"] >= limits.get("calls_per_day", 60)):
-            log.warning("phone call turned away: over today's limit for %s", tenant["id"])
+        closed = await line_closed(c, limits, visitor)
+        if closed:
+            log.warning("phone call turned away (%s) for %s", closed, tenant["id"])
             return None
         row = await (await c.execute(
             "INSERT INTO ledger.web_calls (tenant_id, visitor, outcome, call_id) VALUES (%s, %s, 'started', %s) RETURNING id",
@@ -636,11 +657,14 @@ async def companies():
             "SELECT id, name, chaos, config->'services' AS services, config->>'demo_notice' AS demo_notice, "
             "config->>'page_hint' AS hint, config->'limits' AS limits FROM ops.tenants ORDER BY (id <> %s), id",
             (os.environ.get("DEFAULT_TENANT", "brasswick"),))).fetchall()
+        # "resting" is why nobody can start a call right now (today's call limit or budget), if so.
+        resting = {r["id"]: await line_closed(c, r["limits"] or {}) for r in rows}
     has_key = bool(os.environ.get("RETELL_API_KEY", "").strip())
     return [{"id": r["id"], "name": r["name"], "services": r["services"], "demo_notice": r["demo_notice"],
              "hint": r["hint"], "faults": r["chaos"], "calls_on": has_key and bool(agent_for(r["id"])),
              "phone": phone_for(r["id"]), "max_call_seconds": (r["limits"] or {}).get("max_call_seconds", 240),
-             "calls_per_caller_per_day": (r["limits"] or {}).get("calls_per_caller_per_day", 3)} for r in rows]
+             "calls_per_caller_per_day": (r["limits"] or {}).get("calls_per_caller_per_day", 3),
+             "resting": CLOSED_MESSAGE.get(resting[r["id"]])} for r in rows]
 
 
 # ---------------------------------------------------------------------------------------
