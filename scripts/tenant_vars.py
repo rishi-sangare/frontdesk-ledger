@@ -3,6 +3,7 @@
 The same function feeds the agent's fallback variables (deploy time) and the inbound gate
 (per call), so the prompt and the tenant file cannot drift apart.
 """
+import datetime
 import pathlib
 
 import yaml
@@ -34,6 +35,16 @@ def hours_summary(hours: dict) -> str:
     return ", ".join(parts)
 
 
+def closed_summary(closed: list | None) -> str:
+    """[{'date': '2026-12-25', 'name': 'Christmas Day'}] -> ', closed December 25th (Christmas Day)'"""
+    parts = []
+    for c in closed or []:
+        d = datetime.date.fromisoformat(str(c["date"]))
+        nth = "th" if 11 <= d.day % 100 <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(d.day % 10, "th")
+        parts.append(f"{d.strftime('%B')} {d.day}{nth}" + (f" ({c['name']})" if c.get("name") else ""))
+    return (", closed " + " and ".join(parts)) if parts else ""
+
+
 def price_list(prices: list) -> str:
     out = []
     for p in prices:
@@ -57,7 +68,7 @@ def dynamic_variables(tenant: dict) -> dict:
         "demo_notice": " ".join(tenant["demo_notice"].split()),
         "system_timezone": tenant["timezone"],
         "services": ", ".join(tenant["services"]),
-        "hours_summary": hours_summary(tenant["hours"]),
+        "hours_summary": hours_summary(tenant["hours"]) + closed_summary(tenant.get("closed_dates")),
         "service_area_summary": tenant["service_area_summary"],
         "price_list": price_list(tenant["prices"]),
         # The sentence the agent must say word for word in an emergency. Each company's script

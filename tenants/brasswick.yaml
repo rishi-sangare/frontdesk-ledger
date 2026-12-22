@@ -21,6 +21,12 @@ hours:                 # local opening hours; a missing day is closed
   fri: ["08:00", "18:00"]
   sat: ["08:00", "14:00"]
 
+# Days the company is shut whatever the weekday. Nothing is offered or booked on them, and the
+# front desk says why. Dates are quoted so they stay text.
+closed_dates:
+  - { date: "2026-12-25", name: Christmas Day }
+  - { date: "2027-01-01", name: New Year's Day }
+
 window_minutes: 120    # customers get a two-hour arrival window
 lead_minutes: 120      # nothing is booked less than two hours ahead
 horizon_days: 14

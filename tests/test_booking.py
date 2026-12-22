@@ -19,7 +19,7 @@ def test_windows_follow_opening_hours(db):
         "SELECT (slot_start AT TIME ZONE 'America/New_York')::date AS d, count(*) AS n "
         "FROM ops.windows(%s, '2026-12-21', '2026-12-27') GROUP BY 1 ORDER BY 1", (TENANT,)).fetchall()
     by_day = {r["d"].strftime("%a"): r["n"] for r in rows}
-    assert by_day == {"Mon": 5, "Tue": 5, "Wed": 5, "Thu": 5, "Fri": 5, "Sat": 3}  # closed on Sunday
+    assert by_day == {"Mon": 5, "Tue": 5, "Wed": 5, "Thu": 5, "Sat": 3}  # closed on Sunday, and on Christmas Day (a Friday)
 
 
 def test_open_slots_respect_lead_time(db):
@@ -101,6 +101,27 @@ def test_one_call_cannot_book_two_visits(db):
     assert len(confirmed(db)) == 1
 
 
+def test_a_holiday_is_closed_and_the_caller_is_told_why(db):
+    r = db.execute("SELECT ops.get_open_slots(%s, '2026-12-25', 3, %s) AS r", (TENANT, NOW)).fetchone()["r"]
+    assert r["ok"] and r["code"] == "CLOSED_THAT_DAY"
+    assert r["say"].startswith("We're closed on Friday, December 25th for Christmas Day. The closest I have is ")
+    assert all(s["slot_id"][:10] in ("2026-12-24", "2026-12-26") for s in r["facts"]["slots"])
+    soonest = db.execute("SELECT ops.get_open_slots(%s, NULL, 100, %s) AS r", (TENANT, NOW)).fetchone()["r"]
+    days = {s["slot_id"][:10] for s in soonest["facts"]["slots"]}
+    assert "2026-12-24" in days and "2026-12-26" in days and not days & {"2026-12-25", "2027-01-01"}
+
+
+def test_a_day_that_has_passed_is_said_plainly(db):
+    r = db.execute("SELECT ops.get_open_slots(%s, '2026-12-18', 2, %s) AS r", (TENANT, NOW)).fetchone()["r"]
+    assert r["ok"] and r["code"] == "DAY_PASSED"
+    assert r["say"].startswith("Friday, December 18th has already passed. The soonest I have is Monday, December 21st")
+
+
+def test_the_front_desk_is_told_the_closed_dates(db):
+    said = db.execute("SELECT config#>>'{agent_vars,hours_summary}' AS s FROM ops.tenants WHERE id = %s", (TENANT,)).fetchone()["s"]
+    assert said.endswith("closed Sunday, closed December 25th (Christmas Day) and January 1st (New Year's Day)")
+
+
 def test_two_crews_then_the_slot_is_full(db):
     a = book(db, "call_1", TUE_2PM, phone="6145550101")
     b = book(db, "call_2", TUE_2PM, phone="6145550102")
@@ -169,6 +190,8 @@ def test_the_constraint_holds_even_without_the_function(db):
     "2026-12-21T10:00",      # inside the two-hour lead time
     "2026-12-20T10:00",      # yesterday, and a Sunday
     "2026-12-27T10:00",      # closed on Sunday
+    "2026-12-25T10:00",      # closed for Christmas Day, though it is a Friday
+    "2027-01-01T10:00",      # closed for New Year's Day
     "2027-01-20T10:00",      # past the two-week horizon
     "next tuesday",          # not a slot id at all
 ])

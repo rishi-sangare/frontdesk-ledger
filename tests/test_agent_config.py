@@ -52,7 +52,7 @@ def test_each_company_has_its_own_script_on_the_same_tools():
 
 def test_tenant_facts_read_naturally():
     v = tenant_vars.dynamic_variables(tenant_vars.load(ROOT / "tenants" / "brasswick.yaml"))
-    assert v["hours_summary"] == "Monday to Friday 8 am to 6 pm, Saturday 8 am to 2 pm, closed Sunday"
+    assert v["hours_summary"] == "Monday to Friday 8 am to 6 pm, Saturday 8 am to 2 pm, closed Sunday, closed December 25th (Christmas Day) and January 1st (New Year's Day)"
     assert v["price_list"].startswith("diagnostic visit $89 (waived if you go ahead with the repair); ")
     assert v["system_timezone"] == "America/New_York"
 

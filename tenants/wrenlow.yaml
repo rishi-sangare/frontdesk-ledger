@@ -21,6 +21,12 @@ hours:
   thu: ["09:00", "17:00"]
   fri: ["09:00", "17:00"]
 
+# Days the company is shut whatever the weekday. Nothing is offered or booked on them, and the
+# front desk says why. Dates are quoted so they stay text.
+closed_dates:
+  - { date: "2026-12-25", name: Christmas Day }
+  - { date: "2027-01-01", name: New Year's Day }
+
 window_minutes: 60     # a consultation is an hour
 lead_minutes: 120
 horizon_days: 14
